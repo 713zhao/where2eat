@@ -1,0 +1,77 @@
+.wheel-source {
+  display: flex;
+  width: min(100%, 360px);
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(31, 41, 55, 0.08);
+}
+
+.wheel-source button {
+  flex: 1;
+  min-height: 44px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: #4b5563;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wheel-source button[aria-pressed='true'] {
+  background: white;
+  color: #1f2937;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+.add-place-button {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 0.6rem;
+  border: 2px dashed #fdba74;
+  border-radius: 0.6rem;
+  background: none;
+  color: #c2410c;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.add-place-hint {
+  margin-top: 0.25rem;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  color: #374151;
+  font-weight: 600;
+}
+
+.check-row input {
+  width: 1.3rem;
+  height: 1.3rem;
+  accent-color: #ef4444;
+}
+
+.share-preview {
+  display: block;
+  width: min(100%, 260px);
+  margin: 0.75rem auto 0;
+  border-radius: 0.75rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.share-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.share-actions button {
+  min-height: 44px;
+  font-size: 0.95rem;
+}

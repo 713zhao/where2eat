@@ -78,3 +78,20 @@
   color: #6b7280;
   font-style: italic;
 }
+
+.legend-star {
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin: -0.35rem -0.25rem;
+  border: none;
+  background: none;
+  color: #6b7280;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.legend-star[aria-pressed='true'] {
+  color: #d97706;
+}

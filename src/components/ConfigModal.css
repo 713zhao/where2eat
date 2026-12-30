@@ -39,6 +39,7 @@ fieldset.field {
   margin-inline: 0;
 }
 
+.field input[type='text'],
 .field input[type='number'] {
   width: 100%;
   padding: 0.5rem;
@@ -111,4 +112,10 @@ fieldset.field {
 .btn-secondary {
   background: #e5e7eb;
   color: #374151;
+}
+
+.btn-primary:disabled {
+  background: #d1d5db;
+  color: #4b5563;
+  cursor: not-allowed;
 }

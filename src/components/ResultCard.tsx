@@ -1,20 +1,21 @@
-import { Share } from '@capacitor/share';
-import { useEffect, useRef } from 'react';
-import { isNativeApp } from '../api/backend';
+import { useEffect, useRef, useState } from 'react';
 import { placeName, useT } from '../i18n';
 import type { Restaurant, RouletteConfig } from '../types';
-import { formatDistance } from '../utils/geo';
+import { distanceLabel } from '../utils/favorites';
 import { googleMapsUrl } from '../utils/mapsLink';
+import { ShareModal } from './ShareModal';
 import './ResultCard.css';
 
 interface ResultCardProps {
   winner: Restaurant;
   config: RouletteConfig;
+  isFavorite: boolean;
+  onToggleFavorite: () => void;
   onRespinExcluding: () => void;
   onRespinFresh: () => void;
 }
 
-export function ResultCard({ winner, config, onRespinExcluding, onRespinFresh }: ResultCardProps) {
+export function ResultCard({ winner, config, isFavorite, onToggleFavorite, onRespinExcluding, onRespinFresh }: ResultCardProps) {
   const t = useT();
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -23,18 +24,17 @@ export function ResultCard({ winner, config, onRespinExcluding, onRespinFresh }:
     cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, []);
 
-  // Rejects when the user closes the share sheet, which isn't an error.
-  const share = () =>
-    Share.share({ text: t.shareText(placeName(winner, t)), url: googleMapsUrl(winner) }).catch(() => {});
+  const [sharing, setSharing] = useState(false);
+  const distance = distanceLabel(winner);
 
   return (
     <div className="result-card" ref={cardRef}>
       <p className="result-kicker">{t.winnerKicker}</p>
       <h2 className="result-name">{placeName(winner, t)}</h2>
       <p className="result-meta">
-        {winner.cuisine ? `${winner.cuisine} · ` : ''}
-        {t.away(formatDistance(winner.distanceMeters))}
-        {winner.isMock ? ` · ${t.demoData}` : ''}
+        {[winner.cuisine, distance && t.away(distance), winner.isCustom && t.addedByYou, winner.isMock && t.demoData]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
       <p className="result-plan">
         {t.forGroup(config.groupSize, config.budgetPerPerson)}
@@ -43,10 +43,15 @@ export function ResultCard({ winner, config, onRespinExcluding, onRespinFresh }:
         <a className="btn-primary" href={googleMapsUrl(winner)} target="_blank" rel="noreferrer">
           {t.openInGoogleMaps}
         </a>
-        {isNativeApp && !winner.isMock && (
-          <button className="btn-secondary" onClick={share}>
-            {t.share}
-          </button>
+        {!winner.isMock && (
+          <>
+            <button className="btn-share" onClick={() => setSharing(true)}>
+              {t.share}
+            </button>
+            <button className="btn-secondary" aria-pressed={isFavorite} onClick={onToggleFavorite}>
+              {isFavorite ? `★ ${t.saved}` : `☆ ${t.saveFavorite}`}
+            </button>
+          </>
         )}
         <button className="btn-secondary" onClick={onRespinExcluding}>
           {t.respinExcluding}
@@ -55,6 +60,7 @@ export function ResultCard({ winner, config, onRespinExcluding, onRespinFresh }:
           {t.spinAgain}
         </button>
       </div>
+      {sharing && <ShareModal place={winner} onClose={() => setSharing(false)} />}
     </div>
   );
 }

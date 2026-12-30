@@ -53,6 +53,9 @@ settling the "where should we eat" debate at the office or with friends.
     lives in `src/i18n.ts`.
 - **Respin controls** — exclude the winner and spin again, or just spin fresh,
   without leaving the page.
+- **Favorites** — tap ☆ to save a place, then switch the wheel to Favorites. "Add a place" saves one that isn't on
+  the map; only a name is needed. Kept on the device (`src/hooks/useFavorites.ts`).
+- **Share the pick** as a picture with a QR code for the app, or as text with a link (`src/utils/share.ts`).
 - **Permanent blacklist** — tap 🚫 next to any place to remove it from the
   wheel for good; it's remembered in the browser, so it stays excluded on
   future visits too. Blacklisted places that are still in range show in a

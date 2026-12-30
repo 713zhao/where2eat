@@ -48,5 +48,7 @@
 		<string>en</string>
 		<string>zh-Hans</string>
 	</array>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>NomSpin saves the picture of your pick to your photos when you choose Save Image.</string>
 </dict>
 </plist>

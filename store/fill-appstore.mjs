@@ -92,15 +92,19 @@ await step('screenshots', async () => {
   const sets = (await api('GET', `/v1/appStoreVersionLocalizations/${verLoc.id}/appScreenshotSets`)).data;
   const set = sets.find((s) => s.attributes.screenshotDisplayType === 'APP_IPHONE_67')
     ?? (await api('POST', '/v1/appScreenshotSets', { data: { type: 'appScreenshotSets', attributes: { screenshotDisplayType: 'APP_IPHONE_67' }, relationships: { appStoreVersionLocalization: ref('appStoreVersionLocalizations', verLoc.id) } } })).data;
-  if ((await api('GET', `/v1/appScreenshotSets/${set.id}/appScreenshots`)).data.length) return '(already uploaded, left as is)';
-  for (const fileName of readdirSync(dir).filter((f) => f.endsWith('.png')).sort()) {
+  const files = readdirSync(dir).filter((f) => f.endsWith('.png')).sort();
+  const md5 = (f) => createHash('md5').update(readFileSync(new URL(f, dir))).digest('hex');
+  const live = (await api('GET', `/v1/appScreenshotSets/${set.id}/appScreenshots`)).data;
+  if (live.length === files.length && live.every((s, i) => s.attributes.sourceFileChecksum === md5(files[i]))) return '(unchanged)';
+  for (const old of live) await api('DELETE', `/v1/appScreenshots/${old.id}`);
+  for (const fileName of files) {
     const bytes = readFileSync(new URL(fileName, dir));
     const shot = (await api('POST', '/v1/appScreenshots', { data: { type: 'appScreenshots', attributes: { fileName, fileSize: bytes.length }, relationships: { appScreenshotSet: ref('appScreenshotSets', set.id) } } })).data;
     for (const op of shot.attributes.uploadOperations) {
       const res = await fetch(op.url, { method: op.method, headers: Object.fromEntries(op.requestHeaders.map((h) => [h.name, h.value])), body: bytes.subarray(op.offset, op.offset + op.length) });
       if (!res.ok) throw new Error(`${fileName}: upload ${res.status}`);
     }
-    await patch('appScreenshots', shot.id, { uploaded: true, sourceFileChecksum: createHash('md5').update(bytes).digest('hex') });
+    await patch('appScreenshots', shot.id, { uploaded: true, sourceFileChecksum: md5(fileName) });
   }
 });
 await step('attach newest build', async () => {

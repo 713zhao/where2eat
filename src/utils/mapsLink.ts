@@ -10,6 +10,8 @@ export function googleMapsUrl(r: Restaurant): string {
     const query = encodeURIComponent(r.name);
     return `https://www.google.com/maps/search/?api=1&query=${query}&query_place_id=${encodeURIComponent(r.googlePlaceId)}`;
   }
-  const query = encodeURIComponent(`${r.name} ${r.lat},${r.lon}`);
+  // A place the user added holds their own position, which must not end up in a shared link.
+  const where = r.isCustom || r.locationUnknown ? (r.address ?? '') : `${r.lat},${r.lon}`;
+  const query = encodeURIComponent(`${r.name} ${where}`.trim());
   return `https://www.google.com/maps/search/?api=1&query=${query}`;
 }

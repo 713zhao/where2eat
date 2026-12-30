@@ -4,7 +4,7 @@ import { GOOGLE_MAPS_MAP_ID, isGoogleMapsConfigured, loadGoogleMaps } from '../a
 import { LANGUAGE_TAGS, placeName, useT } from '../i18n';
 import type { Language, LatLon, Restaurant } from '../types';
 import { sliceColor } from '../utils/colors';
-import { formatDistance } from '../utils/geo';
+import { distanceLabel } from '../utils/favorites';
 import { googleMapsUrl } from '../utils/mapsLink';
 import './PlacesMap.css';
 
@@ -109,6 +109,7 @@ export function PlacesMap({ center, items, winnerId, isLiveLocation, language }:
     );
 
     items.forEach((item, i) => {
+      if (item.isCustom || item.locationUnknown) return; // no exact spot to pin
       const isWinner = item.id === winnerId;
       const pin = new PinElement({
         background: sliceColor(i),
@@ -132,10 +133,11 @@ export function PlacesMap({ center, items, winnerId, isLiveLocation, language }:
       const showInfo = () => {
         const info = infoWindowRef.current;
         if (!info) return;
+        const distance = distanceLabel(item);
         info.setContent(
           `<div class="map-info">
              <strong>${escapeHtml(placeName(item, t))}</strong>
-             <div>${item.rating != null ? `⭐ ${item.rating} · ` : ''}${escapeHtml(t.away(formatDistance(item.distanceMeters)))}</div>
+             <div>${item.rating != null ? `⭐ ${item.rating} · ` : ''}${distance ? escapeHtml(t.away(distance)) : ''}</div>
              ${item.address ? `<div class="map-info-addr">${escapeHtml(item.address)}</div>` : ''}
              <a href="${googleMapsUrl(item)}" target="_blank" rel="noreferrer">${escapeHtml(t.openInGoogleMaps)}</a>
            </div>`,
@@ -146,7 +148,7 @@ export function PlacesMap({ center, items, winnerId, isLiveLocation, language }:
       markersRef.current.push(marker);
     });
 
-    const winner = items.find((r) => r.id === winnerId);
+    const winner = items.find((r) => r.id === winnerId && !r.isCustom && !r.locationUnknown);
     if (winner) {
       map.panTo({ lat: winner.lat, lng: winner.lon });
       if ((map.getZoom() ?? 0) < 16) map.setZoom(16);

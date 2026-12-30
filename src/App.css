@@ -124,3 +124,15 @@
   background: #fff7ed;
   z-index: 5;
 }
+
+.wheel-list {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 640px) {
+  .content > *:last-child {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+}

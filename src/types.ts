@@ -19,6 +19,10 @@ export interface Restaurant {
   googlePlaceId?: string;
   /** Set on a food court that absorbed this many nearby stalls (see utils/foodCourtMerge.ts). */
   stallCount?: number;
+  /** Added by the user. Its coordinates are only roughly right, so they aren't shown or shared. */
+  isCustom?: boolean;
+  /** True when lat/lon are placeholders (a saved place we have no coordinates for). */
+  locationUnknown?: boolean;
 }
 
 export const PLACE_TYPES = {

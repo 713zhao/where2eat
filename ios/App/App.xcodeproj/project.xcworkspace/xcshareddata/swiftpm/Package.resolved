@@ -2,6 +2,15 @@
   "originHash" : "5d2fc98c466bcd8fb8ca0da907593d792abd61114c78e3e65cee0c51395dba69",
   "pins" : [
     {
+      "identity" : "ion-ios-filesystem",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ionic-team/ion-ios-filesystem.git",
+      "state" : {
+        "revision" : "549c18ad9d9bb70d05df37cc3f6f7aa7f5d0ee52",
+        "version" : "2.0.1"
+      }
+    },
+    {
       "identity" : "ion-ios-geolocation",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ionic-team/ion-ios-geolocation.git",
