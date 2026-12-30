@@ -22,7 +22,7 @@ if (!group) {
 
 const { ok, step, done } = reporter('web', `web-${group}`)
 const site = await serveDist()
-const p = await chrome(9390 + group)
+const p = await chrome()
 const { click, see, ev, type, poll } = p
 await p.cmd('Network.enable')
 await p.cmd('Network.setBlockedURLs', { urls: ['*maps.googleapis.com*'] }) // the real map is checked by live.mjs

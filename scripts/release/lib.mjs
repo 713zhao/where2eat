@@ -58,13 +58,16 @@ export async function serveDist() {
 }
 
 /** Headless Chrome at iPhone size. `errors` collects uncaught page errors. */
-export async function chrome(port) {
+export async function chrome() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-chrome-'))
-  const ch = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' })
+  const ch = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' })
   let target
+  // Chrome picks a free port and writes it here, so tests side by side never share a browser.
+  const portFile = path.join(dir, 'DevToolsActivePort')
   for (let i = 0; i < 60 && !target; i++) {
     await wait(250)
-    target = await fetch(`http://localhost:${port}/json`).then((r) => r.json()).then((x) => x.find((y) => y.type === 'page')).catch(() => null)
+    const port = fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').split('\n')[0]
+    target = port && await fetch(`http://localhost:${port}/json`).then((r) => r.json()).then((x) => x.find((y) => y.type === 'page')).catch(() => null)
   }
   if (!target) throw new Error('Chrome did not start')
   const ws = new WebSocket(target.webSocketDebuggerUrl)
