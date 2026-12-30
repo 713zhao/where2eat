@@ -1,30 +1,26 @@
-import type { Language, LatLon, PlaceType } from '../types';
+import type { Language, LatLon, Restaurant } from '../types';
 import { haversineMeters } from '../utils/geo';
 import type { PlacesResult } from './places';
 
-// Lists found earlier, kept on the device, so spinning again at the same spot (usually the office)
-// is instant and doesn't use another paid search.
-const STORAGE_KEY = 'where2eat.places.v1';
+// Everything found around a spot, kept on the device, so spinning again there (usually the office)
+// is instant and doesn't use more paid searches. The settings only filter it.
+const STORAGE_KEY = 'where2eat.places.v2';
+// Lists that only held what the settings asked for at the time.
+const OLD_STORAGE_KEY = 'where2eat.places.v1';
 // Also the longest Google allows coordinates to be kept.
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_LISTS = 10;
-const SAME_SPOT_METERS = 300;
+const SAME_SPOT_METERS = 200;
 
-interface SavedSearch extends PlacesResult {
+interface SavedSearch {
   lat: number;
   lon: number;
-  /** Radius, place types and language: a list only fits a search with the same ones. */
-  key: string;
-  savedAt: number;
-}
-
-export interface SearchOptions {
-  radiusMeters: number;
-  placeTypes: PlaceType[];
+  /** Names come in the language of the search. */
   language: Language;
+  savedAt: number;
+  source: PlacesResult['source'];
+  restaurants: Restaurant[];
 }
-
-const keyOf = (o: SearchOptions) => `${o.radiusMeters}|${[...o.placeTypes].sort().join()}|${o.language}`;
 
 function readAll(): SavedSearch[] {
   try {
@@ -36,43 +32,45 @@ function readAll(): SavedSearch[] {
   }
 }
 
+/** Newest first. When storage is full, the oldest lists make room. */
 function writeAll(list: SavedSearch[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // unavailable or full - the next visit just searches again
+  for (let keep = Math.min(list.length, MAX_LISTS); keep >= 0; keep--) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, keep)));
+      return;
+    } catch {
+      // full, or storage unavailable - then the next visit just searches again
+    }
   }
 }
 
 /** Deletes lists older than a month, wherever they were saved. */
 export function dropOldSearches() {
+  try {
+    localStorage.removeItem(OLD_STORAGE_KEY);
+  } catch {
+    // storage unavailable
+  }
   writeAll(readAll());
 }
 
 /** The list saved for this spot, with distances from where the user is now, or null. */
-export function findSavedSearch(at: LatLon, options: SearchOptions): (PlacesResult & { savedAt: number }) | null {
-  const key = keyOf(options);
-  const reach = Math.min(SAME_SPOT_METERS, options.radiusMeters / 3);
+export function findSavedSearch(at: LatLon, language: Language): SavedSearch | null {
   const best = readAll()
-    .filter((s) => s.key === key)
+    .filter((s) => s.language === language)
     .map((s) => ({ s, away: haversineMeters(at, s) }))
-    .filter(({ away }) => away <= reach)
+    .filter(({ away }) => away <= SAME_SPOT_METERS)
     .sort((a, b) => a.away - b.away)[0]?.s;
   if (!best) return null;
   const restaurants = best.restaurants
     .map((r) => ({ ...r, distanceMeters: haversineMeters(at, r) }))
-    .filter((r) => r.distanceMeters <= options.radiusMeters)
     .sort((a, b) => a.distanceMeters - b.distanceMeters);
-  return restaurants.length > 0 ? { restaurants, source: best.source, savedAt: best.savedAt } : null;
+  return { ...best, restaurants };
 }
 
 /** Keeps a new list, replacing any for the same spot. */
-export function saveSearch(at: LatLon, options: SearchOptions, { restaurants, source }: PlacesResult) {
-  // Nominatim is a thin last resort: worth trying the better sources again next time.
-  if (restaurants.length === 0 || source === 'nominatim') return;
-  const key = keyOf(options);
-  const reach = Math.min(SAME_SPOT_METERS, options.radiusMeters / 3);
-  const others = readAll().filter((s) => s.key !== key || haversineMeters(at, s) > reach);
-  const entry: SavedSearch = { lat: at.lat, lon: at.lon, key, savedAt: Date.now(), source, restaurants };
-  writeAll([entry, ...others].slice(0, MAX_LISTS));
+export function saveSearch(at: LatLon, language: Language, { restaurants, source, complete }: PlacesResult) {
+  if (restaurants.length === 0 || !complete) return;
+  const others = readAll().filter((s) => s.language !== language || haversineMeters(at, s) > SAME_SPOT_METERS);
+  writeAll([{ lat: at.lat, lon: at.lon, language, savedAt: Date.now(), source, restaurants }, ...others]);
 }

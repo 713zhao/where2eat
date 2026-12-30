@@ -1,5 +1,5 @@
 import { LANGUAGE_TAGS } from '../i18n';
-import type { Language, LatLon, PlaceType, Restaurant } from '../types';
+import { MAX_RADIUS_METERS, PLACE_TYPES, type Language, type LatLon, type PlaceType, type Restaurant } from '../types';
 import { haversineMeters } from '../utils/geo';
 import { backendError, postToBackend } from './backend';
 
@@ -22,49 +22,84 @@ interface GooglePlacesResponse {
   places?: GooglePlace[];
 }
 
-// Google Places (New) type -> our PlaceType, for display purposes.
-const GOOGLE_TYPE_TO_OURS: Record<string, PlaceType> = {
-  restaurant: 'restaurant',
-  fast_food_restaurant: 'fast_food',
-  cafe: 'cafe',
-  bar: 'pub',
-  food_court: 'food_court',
-};
+/** Google's own, finer type -> our PlaceType, or undefined for something else (a hotel with a restaurant). */
+function typeFrom(primaryType = ''): PlaceType | undefined {
+  if (primaryType === 'food_court') return 'food_court';
+  if (['fast_food_restaurant', 'sandwich_shop', 'meal_takeaway'].includes(primaryType)) return 'fast_food';
+  if (primaryType === 'restaurant' || primaryType.endsWith('_restaurant') || primaryType === 'bar_and_grill') return 'restaurant';
+  if (/cafe|coffee|tea_house|bakery|dessert|ice_cream|juice/.test(primaryType)) return 'cafe';
+  if (/(^|_)(bar|pub)$/.test(primaryType) || primaryType === 'night_club') return 'pub';
+  return undefined;
+}
 
-/**
- * Best-quality tier, tried first when configured (see api/places.ts). Proxies
- * through functions/api/places.ts, which holds the Google Places API key
- * server-side. Throws GooglePlacesNotConfiguredError when no key is set up -
- * that's an expected, normal state (not a failure), so callers should fall
- * through to the OSM-based chain without surfacing an error for it.
- */
-export async function fetchNearbyRestaurantsFromGoogle(
+// Google gives at most this many places per search, and has no next page.
+const GOOGLE_MAX_RESULTS = 20;
+const ALL_TYPES = Object.keys(PLACE_TYPES) as PlaceType[];
+// So where there are more, these find the rest. Each one is a paid search.
+const MORE_SEARCHES: Array<{ radiusMeters: number; placeTypes: PlaceType[] }> = [
+  { radiusMeters: 300, placeTypes: ALL_TYPES },
+  { radiusMeters: 1000, placeTypes: ['restaurant'] },
+  { radiusMeters: 1000, placeTypes: ['cafe'] },
+  { radiusMeters: 1000, placeTypes: ['fast_food', 'food_court'] },
+  { radiusMeters: 1000, placeTypes: ['pub'] },
+];
+
+async function searchOnce(
   center: LatLon,
   radiusMeters: number,
   placeTypes: PlaceType[],
-  language: Language = 'en',
-): Promise<Restaurant[]> {
-  if (placeTypes.length === 0) return [];
-
+  language: Language,
+): Promise<GooglePlace[]> {
   const response = await postToBackend(
     ENDPOINT,
-    {
-      lat: center.lat,
-      lon: center.lon,
-      radiusMeters,
-      placeTypes,
-      languageCode: LANGUAGE_TAGS[language],
-    },
+    { lat: center.lat, lon: center.lon, radiusMeters, placeTypes, languageCode: LANGUAGE_TAGS[language] },
     REQUEST_TIMEOUT_MS,
   );
-
   if (response.status === 501) {
     throw new GooglePlacesNotConfiguredError('no API key configured');
   }
   if (!response.ok) throw backendError(response);
+  return ((response.data ?? {}) as GooglePlacesResponse).places ?? [];
+}
 
-  const data = (response.data ?? {}) as GooglePlacesResponse;
-  const restaurants = (data.places ?? [])
+/**
+ * Best-quality tier, tried first when configured. Goes through functions/api/places.ts, which holds the
+ * Google Places API key server-side. One search where there are few places, six where there are many
+ * (or always one, with `quick`). `complete` is false if some of the six failed.
+ * Throws GooglePlacesNotConfiguredError when no key is set up - that's an expected, normal state (not a
+ * failure), so callers should fall through to the OSM-based chain without surfacing an error for it.
+ */
+export async function fetchNearbyRestaurantsFromGoogle(
+  center: LatLon,
+  language: Language,
+  quick: boolean,
+): Promise<{ restaurants: Restaurant[]; complete: boolean }> {
+  const found = new Map<string, GooglePlace>();
+  // Which kind of search a place turned up in, for places whose own type doesn't say.
+  const searchedAs = new Map<string, PlaceType>();
+
+  const popular = await searchOnce(center, MAX_RADIUS_METERS, ALL_TYPES, language);
+  popular.forEach((p) => found.set(p.id, p));
+
+  let complete = true;
+  if (popular.length >= GOOGLE_MAX_RESULTS && !quick) {
+    const more = await Promise.allSettled(
+      MORE_SEARCHES.map((s) => searchOnce(center, s.radiusMeters, s.placeTypes, language)),
+    );
+    more.forEach((result, i) => {
+      if (result.status === 'rejected') {
+        complete = false;
+        return;
+      }
+      const { placeTypes } = MORE_SEARCHES[i];
+      result.value.forEach((p) => {
+        found.set(p.id, p);
+        if (placeTypes !== ALL_TYPES && !searchedAs.has(p.id)) searchedAs.set(p.id, placeTypes[0]);
+      });
+    });
+  }
+
+  const restaurants = [...found.values()]
     .map((place): Restaurant | null => {
       const lat = place.location?.latitude;
       const lon = place.location?.longitude;
@@ -74,7 +109,7 @@ export async function fetchNearbyRestaurantsFromGoogle(
       return {
         id: `google-${place.id}`,
         name,
-        amenity: GOOGLE_TYPE_TO_OURS[place.primaryType ?? ''] ?? 'restaurant',
+        amenity: typeFrom(place.primaryType) ?? searchedAs.get(place.id) ?? 'restaurant',
         lat,
         lon,
         distanceMeters: haversineMeters(center, { lat, lon }),
@@ -83,8 +118,8 @@ export async function fetchNearbyRestaurantsFromGoogle(
         googlePlaceId: place.id,
       };
     })
-    .filter((r): r is Restaurant => r !== null && r.distanceMeters <= radiusMeters);
+    .filter((r): r is Restaurant => r !== null);
 
   restaurants.sort((a, b) => a.distanceMeters - b.distanceMeters);
-  return restaurants;
+  return { restaurants, complete };
 }

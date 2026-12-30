@@ -1,4 +1,4 @@
-import type { Language, LatLon, PlaceType, Restaurant } from '../types';
+import { MAX_RADIUS_METERS, PLACE_TYPES, type Language, type LatLon, type PlaceType, type Restaurant } from '../types';
 import { fetchNearbyRestaurantsFromGoogle, GooglePlacesNotConfiguredError } from './googlePlaces';
 import { searchNearbyPlaces } from './nominatimSearch';
 import { fetchNearbyRestaurants } from './overpass';
@@ -8,13 +8,21 @@ export interface PlacesResult {
   restaurants: Restaurant[];
   /** Which service the results actually came from. */
   source: 'google' | 'overpass' | 'overpass-proxy' | 'nominatim';
+  /** False when part of the search failed: fine to show, but not to keep for a month. */
+  complete: boolean;
 }
 
 function describe(tag: string, err: unknown): string {
   return `${tag}: ${err instanceof Error ? err.message : String(err)}`;
 }
 
+const radiusMeters = MAX_RADIUS_METERS;
+const placeTypes = Object.keys(PLACE_TYPES) as PlaceType[];
+
 /**
+ * Finds everything around a spot, whatever the settings: those only filter the list afterwards,
+ * so changing them never needs another search. `quick` saves paid searches by settling for fewer places.
+ *
  * Tries Google Places first when a key is configured (best data: real ratings,
  * broadest coverage) - silently skipped, not an error, when it isn't. Then
  * Overpass directly (best OSM coverage, supports all place types in one
@@ -28,16 +36,15 @@ function describe(tag: string, err: unknown): string {
  */
 export async function fetchNearbyPlaces(
   center: LatLon,
-  radiusMeters: number,
-  placeTypes: PlaceType[],
-  language: Language = 'en',
+  language: Language,
+  quick = false,
 ): Promise<PlacesResult> {
   const tierErrors: string[] = [];
 
   try {
-    const restaurants = await fetchNearbyRestaurantsFromGoogle(center, radiusMeters, placeTypes, language);
+    const { restaurants, complete } = await fetchNearbyRestaurantsFromGoogle(center, language, quick);
     if (restaurants.length > 0) {
-      return { restaurants, source: 'google' };
+      return { restaurants, source: 'google', complete };
     }
     tierErrors.push('google: returned no results');
   } catch (googleError) {
@@ -48,14 +55,14 @@ export async function fetchNearbyPlaces(
 
   try {
     const restaurants = await fetchNearbyRestaurants(center, radiusMeters, placeTypes, language);
-    return { restaurants, source: 'overpass' };
+    return { restaurants, source: 'overpass', complete: true };
   } catch (overpassError) {
     tierErrors.push(describe('direct', overpassError));
 
     try {
       const restaurants = await fetchNearbyRestaurantsViaProxy(center, radiusMeters, placeTypes, language);
       if (restaurants.length > 0) {
-        return { restaurants, source: 'overpass-proxy' };
+        return { restaurants, source: 'overpass-proxy', complete: true };
       }
       tierErrors.push('proxy: returned no results');
     } catch (proxyError) {
@@ -65,7 +72,7 @@ export async function fetchNearbyPlaces(
     try {
       const fallback = await searchNearbyPlaces(center, radiusMeters, placeTypes, language);
       if (fallback.length > 0) {
-        return { restaurants: fallback, source: 'nominatim' };
+        return { restaurants: fallback, source: 'nominatim', complete: false };
       }
       tierErrors.push('nominatim: returned no results');
     } catch (nominatimError) {

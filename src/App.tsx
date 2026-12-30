@@ -21,7 +21,7 @@ import { useFavorites, type NewPlace } from './hooks/useFavorites';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useLastLocation } from './hooks/useLastLocation';
 import { I18nProvider, LANGUAGE_TAGS, TRANSLATIONS } from './i18n';
-import type { LatLon, PlaceType, Restaurant } from './types';
+import type { LatLon, PlaceType, Restaurant, RouletteConfig } from './types';
 import { favoriteToRestaurant } from './utils/favorites';
 import { mergeFoodCourtStalls } from './utils/foodCourtMerge';
 import { generateMockRestaurants } from './utils/mockData';
@@ -29,6 +29,14 @@ import './App.css';
 
 // Times Square, NYC - used only if the browser can't provide a location, so the app stays usable.
 const FALLBACK_CENTER: LatLon = { lat: 40.758, lon: -73.9855 };
+
+// Decides the 'mix' on the wheel: another one each time the app opens, but steady while it's open.
+const MIX_SEED = Math.floor(Math.random() * 2 ** 31);
+function mixRank(id: string): number {
+  let h = MIX_SEED;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 2654435761) ^ (h >>> 13);
+  return h >>> 0;
+}
 
 function activeTypesFrom(config: ReturnType<typeof useConfig>['config']): PlaceType[] {
   return Object.entries(config.placeTypes)
@@ -46,8 +54,9 @@ function App() {
   const modeRef = useRef(mode);
   const [showAddPlace, setShowAddPlace] = useState(false);
 
-  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [fetchStatus, setFetchStatus] = useState<'idle' | 'loading' | 'success' | 'empty'>('idle');
+  /** Everything found around here, whatever the settings. */
+  const [found, setFound] = useState<Restaurant[]>([]);
+  const [fetchStatus, setFetchStatus] = useState<'idle' | 'loading' | 'success'>('idle');
   const [usingMockData, setUsingMockData] = useState(false);
   const [source, setSource] = useState<PlacesResult['source'] | null>(null);
   const [fetchErrorDetail, setFetchErrorDetail] = useState<string | null>(null);
@@ -71,14 +80,20 @@ function App() {
   }, [config.language]);
 
   const activeTypes = useMemo(() => activeTypesFrom(config), [config]);
-  const activeTypesKey = activeTypes.join(',');
+  // The settings only choose from what was found, so changing them shows at once and costs nothing.
+  const restaurants = useMemo(
+    () =>
+      mergeFoodCourtStalls(
+        found.filter((r) => r.distanceMeters <= config.radiusMeters && (activeTypes as string[]).includes(r.amenity)),
+      ),
+    [found, config.radiusMeters, activeTypes],
+  );
 
   const savedFallback: LatLon | null = lastLocation ? { lat: lastLocation.lat, lon: lastLocation.lon } : null;
-  const searchOptions = { radiusMeters: config.radiusMeters, placeTypes: activeTypes, language: config.language };
   // Finding the location takes a few seconds, so start with the list saved for the last spot, if there is one.
   const [startPosition] = useState(() => {
     dropOldSearches();
-    return savedFallback && findSavedSearch(savedFallback, searchOptions) ? savedFallback : null;
+    return savedFallback && findSavedSearch(savedFallback, config.language) ? savedFallback : null;
   });
   const startingFromSaved = !position && geoLoading && !!startPosition;
   const latestPosition: LatLon | null =
@@ -124,10 +139,10 @@ function App() {
       setWinner(null);
       setShowResult(false);
     };
-    const saved = forceSearch.current ? null : findSavedSearch(effectivePosition, searchOptions);
+    const saved = forceSearch.current ? null : findSavedSearch(effectivePosition, config.language);
     forceSearch.current = false;
     if (saved) {
-      setRestaurants(mergeFoodCourtStalls(saved.restaurants));
+      setFound(saved.restaurants);
       setUsingMockData(false);
       setSource(saved.source);
       setSavedAt(saved.savedAt);
@@ -140,22 +155,21 @@ function App() {
     setFetchStatus('loading');
     setSavedAt(null);
 
-    fetchNearbyPlaces(effectivePosition, config.radiusMeters, activeTypes, config.language)
-      .then(({ restaurants: list, source }) => {
-        saveSearch(effectivePosition, searchOptions, { restaurants: list, source });
+    fetchNearbyPlaces(effectivePosition, config.language, effectivePosition === FALLBACK_CENTER)
+      .then((result) => {
+        saveSearch(effectivePosition, config.language, result);
         if (cancelled) return;
-        const merged = mergeFoodCourtStalls(list);
-        setRestaurants(merged);
-        refreshFrom(merged);
+        setFound(result.restaurants);
+        refreshFrom(mergeFoodCourtStalls(result.restaurants));
         setUsingMockData(false);
-        setSource(source);
+        setSource(result.source);
         setFetchErrorDetail(null);
-        setFetchStatus(list.length === 0 ? 'empty' : 'success');
+        setFetchStatus('success');
         startOver();
       })
       .catch((err) => {
         if (cancelled) return;
-        setRestaurants(mergeFoodCourtStalls(generateMockRestaurants(effectivePosition, config.radiusMeters)));
+        setFound(generateMockRestaurants(effectivePosition, config.radiusMeters));
         setUsingMockData(true);
         setSource(null);
         setFetchErrorDetail(err instanceof Error ? err.message : String(err));
@@ -167,13 +181,13 @@ function App() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectivePosition?.lat, effectivePosition?.lon, config.radiusMeters, activeTypesKey, refreshToken, config.language]);
+  }, [effectivePosition?.lat, effectivePosition?.lon, refreshToken, config.language]);
 
   const cuisineOptions = useMemo(() => {
     const set = new Set<string>();
-    restaurants.forEach((r) => r.cuisine && set.add(r.cuisine));
+    found.forEach((r) => r.cuisine && set.add(r.cuisine));
     return Array.from(set).sort();
-  }, [restaurants]);
+  }, [found]);
 
   const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.id)), [favorites]);
   // Distances only mean something from a real position, not the demo one.
@@ -194,6 +208,7 @@ function App() {
         const ratingDiff = (b.rating ?? -1) - (a.rating ?? -1);
         if (ratingDiff !== 0) return ratingDiff;
       }
+      if (config.sortMode === 'mix') return mixRank(a.id) - mixRank(b.id);
       return a.distanceMeters - b.distanceMeters;
     });
     // Places the user added near here always make it onto the wheel.
@@ -203,8 +218,13 @@ function App() {
     return { places: [...added, ...sorted], added: added.length };
   }, [restaurants, favoritePlaces, config.radiusMeters, excludedIds, selectedCuisines, config.sortMode, blacklist]);
   const nearbyPool = useMemo(
-    () => nearbyAll.places.slice(0, Math.max(config.maxWheelItems, nearbyAll.added)),
-    [nearbyAll, config.maxWheelItems],
+    () => {
+      const chosen = nearbyAll.places.slice(0, Math.max(config.maxWheelItems, nearbyAll.added));
+      if (config.sortMode !== 'mix') return chosen;
+      const mixed = chosen.slice(nearbyAll.added).sort((a, b) => a.distanceMeters - b.distanceMeters);
+      return [...chosen.slice(0, nearbyAll.added), ...mixed];
+    },
+    [nearbyAll, config.maxWheelItems, config.sortMode],
   );
 
   const favoritesPool = useMemo(
@@ -223,6 +243,13 @@ function App() {
     await requestLocation();
     forceSearch.current = true;
     setRefreshToken((n) => n + 1);
+  }
+
+  function handleSaveConfig(next: RouletteConfig) {
+    updateConfig(next);
+    if (mode === 'favorites') return;
+    setExcludedIds(new Set());
+    setWinner(null);
   }
 
   function handleRespinExcluding() {
@@ -266,13 +293,14 @@ function App() {
     <div className="app-shell">
       <header className="app-header">
         <h1>🎡 NomSpin</h1>
-        <button className="icon-button" onClick={() => setShowConfig(true)} aria-label={t.settings}>
+        <button className="icon-button" disabled={spinning} onClick={() => setShowConfig(true)} aria-label={t.settings}>
           ⚙️
         </button>
       </header>
 
       <p className="tagline">
         {t.tagline(config.radiusMeters, config.groupSize, config.budgetPerPerson)}{' '}
+        {mode === 'nearby' && fetchStatus === 'success' && nearbyAll.places.length > 0 && t.placesFound(nearbyAll.places.length)}{' '}
         {savedAt != null && t.savedList(new Date(savedAt).toLocaleDateString(LANGUAGE_TAGS[config.language], { month: 'short', day: 'numeric' }))}{' '}
         <button className="link-button" disabled={spinning || geoLoading || fetchStatus === 'loading'} onClick={handleRefresh}>
           {t.refreshList}
@@ -316,7 +344,7 @@ function App() {
           {fetchErrorDetail && <span className="banner-detail">{fetchErrorDetail}</span>}
         </p>
       )}
-      {fetchStatus === 'empty' && (
+      {fetchStatus === 'success' && restaurants.length === 0 && (
         <p className="banner banner-warn">
           😕 {t.noneFound(config.radiusMeters)}{' '}
           <button className="link-button" onClick={() => setShowConfig(true)}>
@@ -407,7 +435,7 @@ function App() {
           cuisineOptions={cuisineOptions}
           selectedCuisines={selectedCuisines}
           onCuisinesChange={setSelectedCuisines}
-          onSave={updateConfig}
+          onSave={handleSaveConfig}
           onClose={() => setShowConfig(false)}
         />
       )}

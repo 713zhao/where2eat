@@ -35,7 +35,7 @@ export const PLACE_TYPES = {
 
 export type PlaceType = keyof typeof PLACE_TYPES;
 
-export type SortMode = 'nearest' | 'rating';
+export type SortMode = 'mix' | 'nearest' | 'rating';
 
 export type Language = 'en' | 'zh';
 
@@ -48,6 +48,9 @@ export interface RouletteConfig {
   sortMode: SortMode;
   language: Language;
 }
+
+/** Every search covers this much; the radius setting only filters what was found. */
+export const MAX_RADIUS_METERS = 3000;
 
 export const MIN_WHEEL_ITEMS = 2;
 export const MAX_WHEEL_ITEMS = 30;
@@ -64,6 +67,6 @@ export const DEFAULT_CONFIG: RouletteConfig = {
     food_court: true,
   },
   maxWheelItems: 16,
-  sortMode: 'nearest',
+  sortMode: 'mix',
   language: 'en',
 };

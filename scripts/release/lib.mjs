@@ -18,7 +18,7 @@ fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true })
 if (fs.existsSync(path.join(ROOT, '.release.local'))) process.loadEnvFile(path.join(ROOT, '.release.local'))
 
 /** Collects PASS / FAIL / WARN lines for one part and exits with 1 when something failed. */
-export function reporter(part) {
+export function reporter(part, file = part) {
   const rows = []
   const add = (state, name, detail) => {
     rows.push({ part, state, name, ...(detail === undefined ? {} : { detail: String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 400) }) })
@@ -37,7 +37,7 @@ export function reporter(part) {
       }
     },
     done() {
-      fs.writeFileSync(path.join(OUT, `${part}.json`), JSON.stringify(rows, null, 1))
+      fs.writeFileSync(path.join(OUT, `${file}.json`), JSON.stringify(rows, null, 1))
       const bad = rows.filter((r) => r.state === 'FAIL').length
       console.log(`${part}: ${rows.filter((r) => r.state === 'PASS').length} passed, ${bad} failed`)
       process.exit(bad ? 1 : 0)

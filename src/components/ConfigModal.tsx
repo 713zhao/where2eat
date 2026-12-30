@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LANGUAGE_LABELS, TRANSLATIONS } from '../i18n';
-import { PLACE_TYPES, type Language, type PlaceType, type RouletteConfig, type SortMode } from '../types';
+import { MAX_RADIUS_METERS, PLACE_TYPES, type Language, type PlaceType, type RouletteConfig, type SortMode } from '../types';
 import './ConfigModal.css';
 
 interface ConfigModalProps {
@@ -38,8 +38,14 @@ export function ConfigModal({
     onCuisinesChange(next);
   }
 
+  function save() {
+    onSave(draft);
+    onClose();
+  }
+
+  // Tapping outside keeps the changes: only Cancel drops them.
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={save}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <h2>{t.settingsTitle}</h2>
 
@@ -67,7 +73,7 @@ export function ConfigModal({
           <input
             type="range"
             min={200}
-            max={3000}
+            max={MAX_RADIUS_METERS}
             step={100}
             value={draft.radiusMeters}
             onChange={(e) => setDraft({ ...draft, radiusMeters: Number(e.target.value) })}
@@ -116,7 +122,7 @@ export function ConfigModal({
         <fieldset className="field">
           <span>{t.wheelPicks}</span>
           <div className="chip-row">
-            {(['nearest', 'rating'] as SortMode[]).map((mode) => (
+            {(['mix', 'nearest', 'rating'] as SortMode[]).map((mode) => (
               <button
                 key={mode}
                 type="button"
@@ -157,10 +163,7 @@ export function ConfigModal({
           </button>
           <button
             className="btn-primary"
-            onClick={() => {
-              onSave(draft);
-              onClose();
-            }}
+            onClick={save}
           >
             {t.save}
           </button>
