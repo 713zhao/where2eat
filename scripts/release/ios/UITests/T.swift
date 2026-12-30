@@ -37,7 +37,13 @@ final class T: XCTestCase {
   var stars: XCUIElementQuery { buttons.matching(NSPredicate(format: "label BEGINSWITH 'Favorite: ' OR label BEGINSWITH '收藏 '")) }
   func spin(_ button: String = "SPIN", _ result: String = "Tonight's pick") -> Bool { a.swipeDown(velocity: .fast); return tap(button) && text(result, 15) }
   func closeShareSheet() {
-    a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+    // A tap while it is still sliding in is lost, so tap until it is really gone.
+    let sheet = a.otherElements["ActivityListView"]
+    for _ in 0..<4 {
+      sleep(1); a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+      if sheet.waitForNonExistence(timeout: 3) { return }
+    }
+    check("share sheet closes", false)
   }
   func sheet() -> Bool { a.otherElements["ActivityListView"].waitForExistence(timeout: 12) }
 
@@ -82,7 +88,7 @@ final class T: XCTestCase {
     check("winner can open Google Maps", find(a.links, "Open in Google Maps").exists)
     check("share opens with the picture", { let b = a.buttons["📤 Share"].firstMatch; guard b.waitForExistence(timeout: 5) else { return false }; b.tap(); return true }() && find(a.buttons, "Send picture").waitForExistence(timeout: 8)); sleep(1); shot("6-share")
     check("picture opens the iPhone share sheet", tap("Send picture") && sheet()); sleep(1); shot("7-sheet")
-    closeShareSheet(); _ = a.otherElements["ActivityListView"].waitForNonExistence(timeout: 6)
+    closeShareSheet()
     check("text opens the iPhone share sheet", tap("Send as text") && sheet())
     closeShareSheet()
 
@@ -92,7 +98,7 @@ final class T: XCTestCase {
     check("veto can be stopped", tap("Stop") && text("1 vetoed", 5))
     check("share this list opens with its QR code", { a.swipeDown(velocity: .fast); return tap("Favorites (3)") && tap("Share this list") && a.images.firstMatch.waitForExistence(timeout: 5) }()); sleep(1); shot("11-share-list")
     check("the list link opens the iPhone share sheet", tap("Send link") && sheet())
-    closeShareSheet(); _ = a.otherElements["ActivityListView"].waitForNonExistence(timeout: 6)
+    closeShareSheet()
     let code = Data("[[\"g:smoke1\",\"Shared Smoke Cafe\"]]".utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")
     a.open(URL(string: "nomspin://open#list=" + code)!)
     check("a shared list opens in the app", text("1 place shared with you", 10) && text("Shared Smoke Cafe", 3)); shot("12-received")
