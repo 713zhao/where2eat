@@ -37,10 +37,10 @@ final class T: XCTestCase {
   var stars: XCUIElementQuery { buttons.matching(NSPredicate(format: "label BEGINSWITH 'Favorite: ' OR label BEGINSWITH '收藏 '")) }
   func spin(_ button: String = "SPIN", _ result: String = "Tonight's pick") -> Bool { a.swipeDown(velocity: .fast); return tap(button) && text(result, 15) }
   func closeShareSheet() {
-    // A tap while it is still sliding in is lost, so tap until it is really gone.
+    // Swiped away like a person does: a tap above it does not always close it, and then it swallows the next tap.
     let sheet = a.otherElements["ActivityListView"]
     for _ in 0..<4 {
-      sleep(1); a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+      sleep(1); if sheet.exists { sheet.swipeDown(velocity: .fast) }
       if sheet.waitForNonExistence(timeout: 3) { return }
     }
     check("share sheet closes", false)
