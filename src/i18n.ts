@@ -65,6 +65,9 @@ const en = {
   openInGoogleMaps: 'Open in Google Maps',
   respinExcluding: '🔁 Respin (exclude this)',
   spinAgain: '🔄 Spin again',
+  share: '📤 Share',
+  shareText: (name: string) => `Tonight we're eating at ${name}! 🎡`,
+  privacy: 'Privacy',
 
   mapLabel: 'Map of nearby places',
   youAreHere: 'You are here',
@@ -141,6 +144,9 @@ const zh: Translations = {
   openInGoogleMaps: '在 Google 地图中打开',
   respinExcluding: '🔁 换一家（排除这家）',
   spinAgain: '🔄 再转一次',
+  share: '📤 分享',
+  shareText: (name) => `今晚就吃 ${name}！🎡`,
+  privacy: '隐私政策',
 
   mapLabel: '附近地点地图',
   youAreHere: '你在这里',

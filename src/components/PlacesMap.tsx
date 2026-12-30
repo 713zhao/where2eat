@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isNativeApp } from '../api/backend';
 import { GOOGLE_MAPS_MAP_ID, isGoogleMapsConfigured, loadGoogleMaps } from '../api/googleMapsLoader';
 import { LANGUAGE_TAGS, placeName, useT } from '../i18n';
 import type { Language, LatLon, Restaurant } from '../types';
@@ -84,7 +85,7 @@ export function PlacesMap({ center, items, winnerId, isLiveLocation, language }:
   // (Re)draw markers whenever the places, center, or winner change.
   useEffect(() => {
     const map = mapRef.current;
-    if (!libs || !map) return;
+    if (!libs || !map || authFailed) return;
     const { AdvancedMarkerElement, PinElement } = libs.marker;
 
     markersRef.current.forEach((m) => (m.map = null));
@@ -155,9 +156,10 @@ export function PlacesMap({ center, items, winnerId, isLiveLocation, language }:
       map.setCenter(centerPos);
       map.setZoom(15);
     }
-  }, [libs, items, winnerId, center.lat, center.lon, isLiveLocation, t]);
+  }, [libs, items, winnerId, center.lat, center.lon, isLiveLocation, t, authFailed]);
 
-  if (!isGoogleMapsConfigured) return null;
+  // In the app a rejected key isn't something the user can fix, so leave the map out.
+  if (!isGoogleMapsConfigured || (isNativeApp && (authFailed || error))) return null;
 
   return (
     <section className="places-map-wrap" aria-label={t.mapLabel}>

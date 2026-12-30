@@ -1,7 +1,11 @@
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { useEffect, useMemo, useState } from 'react';
 import { reverseGeocode } from './api/nominatim';
-import { fetchNearbyPlaces } from './api/places';
+import { isNativeApp } from './api/backend';
+import { fetchNearbyPlaces, type PlacesResult } from './api/places';
 import { ConfigModal } from './components/ConfigModal';
+import { Credits } from './components/Credits';
+import { MapBoundary } from './components/MapBoundary';
 import { PlacesMap } from './components/PlacesMap';
 import { NotIncludedList } from './components/NotIncludedList';
 import { ResultCard } from './components/ResultCard';
@@ -35,8 +39,7 @@ function App() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [fetchStatus, setFetchStatus] = useState<'idle' | 'loading' | 'success' | 'empty'>('idle');
   const [usingMockData, setUsingMockData] = useState(false);
-  const [usingBackupSource, setUsingBackupSource] = useState(false);
-  const [usingProxySource, setUsingProxySource] = useState(false);
+  const [source, setSource] = useState<PlacesResult['source'] | null>(null);
   const [fetchErrorDetail, setFetchErrorDetail] = useState<string | null>(null);
   const [currentAddress, setCurrentAddress] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
@@ -89,8 +92,7 @@ function App() {
         if (cancelled) return;
         setRestaurants(mergeFoodCourtStalls(list));
         setUsingMockData(false);
-        setUsingBackupSource(source === 'nominatim');
-        setUsingProxySource(source === 'overpass-proxy');
+        setSource(source);
         setFetchErrorDetail(null);
         setFetchStatus(list.length === 0 ? 'empty' : 'success');
         setExcludedIds(new Set());
@@ -101,8 +103,7 @@ function App() {
         if (cancelled) return;
         setRestaurants(mergeFoodCourtStalls(generateMockRestaurants(effectivePosition, config.radiusMeters)));
         setUsingMockData(true);
-        setUsingBackupSource(false);
-        setUsingProxySource(false);
+        setSource(null);
         setFetchErrorDetail(err instanceof Error ? err.message : String(err));
         setFetchStatus('success');
         setExcludedIds(new Set());
@@ -189,10 +190,10 @@ function App() {
         <p className="banner banner-warn">⚠️ {t.usingDemoLocation}</p>
       )}
       {fetchStatus === 'loading' && <p className="banner">🍽️ {t.findingPlaces}</p>}
-      {usingProxySource && fetchStatus === 'success' && (
+      {source === 'overpass-proxy' && fetchStatus === 'success' && (
         <p className="banner">ℹ️ {t.viaProxy}</p>
       )}
-      {usingBackupSource && fetchStatus === 'success' && (
+      {source === 'nominatim' && fetchStatus === 'success' && (
         <p className="banner banner-warn">
           ℹ️ {t.viaBackup}
         </p>
@@ -218,10 +219,12 @@ function App() {
           items={pool}
           spinning={spinning}
           onSpinStart={() => {
+            if (isNativeApp) Haptics.impact({ style: ImpactStyle.Medium }).catch(() => {});
             setSpinning(true);
             setWinner(null);
           }}
           onSpinEnd={(w) => {
+            if (isNativeApp) Haptics.notification({ type: NotificationType.Success }).catch(() => {});
             setSpinning(false);
             setWinner(w);
           }}
@@ -230,13 +233,15 @@ function App() {
       </main>
 
       {effectivePosition && (
-        <PlacesMap
-          center={effectivePosition}
-          items={pool}
-          winnerId={winner?.id}
-          isLiveLocation={!!position}
-          language={config.language}
-        />
+        <MapBoundary>
+          <PlacesMap
+            center={effectivePosition}
+            items={pool}
+            winnerId={winner?.id}
+            isLiveLocation={!!position}
+            language={config.language}
+          />
+        </MapBoundary>
       )}
 
       <NotIncludedList items={notIncluded} onInclude={toggleBlacklist} />
@@ -249,6 +254,8 @@ function App() {
           onRespinFresh={handleRespinFresh}
         />
       )}
+
+      <Credits source={source} />
 
       {showConfig && (
         <ConfigModal

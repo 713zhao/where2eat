@@ -1,4 +1,5 @@
 import type { Language, LatLon, PlaceType, Restaurant } from '../types';
+import { backendError, postToBackend } from './backend';
 import { buildQuery, parseOverpassResponse, type OverpassResponse } from './overpass';
 
 const PROXY_ENDPOINT = '/api/overpass';
@@ -21,26 +22,7 @@ export async function fetchNearbyRestaurantsViaProxy(
   if (placeTypes.length === 0) return [];
 
   const query = buildQuery(center, radiusMeters, placeTypes);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-  try {
-    const response = await fetch(PROXY_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query }),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      const detail = body && typeof body === 'object' && 'error' in body ? String(body.error) : null;
-      throw new Error(`status ${response.status}${detail ? ` (${detail})` : ''}`);
-    }
-
-    const data: OverpassResponse = await response.json();
-    return parseOverpassResponse(data, center, radiusMeters, language);
-  } finally {
-    clearTimeout(timeout);
-  }
+  const response = await postToBackend(PROXY_ENDPOINT, { query }, REQUEST_TIMEOUT_MS);
+  if (!response.ok) throw backendError(response);
+  return parseOverpassResponse(response.data as OverpassResponse, center, radiusMeters, language);
 }

@@ -143,6 +143,20 @@ page), so lock it down by referrer. Don't reuse the Places key above.
 If the key is wrong or the referrer isn't allowed, the map shows a short
 error instead of breaking the rest of the app.
 
+## iPhone app
+
+`ios/` is a [Capacitor](https://capacitorjs.com) app (bundle ID `com.where2eat.roulette`). The web app is bundled
+inside it; only the `/api` calls go to the live site (`src/api/backend.ts`).
+
+```bash
+npm run build && npx cap sync ios   # then archive ios/App/App.xcodeproj
+```
+
+- `.env.local` must hold the two `VITE_GOOGLE_MAPS_*` values at build time, or the app has no map. The browser key
+  must also allow the referrer `capacitor://localhost`; if it doesn't, the app simply leaves the map out.
+- `store/` holds the App Store listing and screenshots. `node store/fill-appstore.mjs` puts them into App Store
+  Connect (it never submits for review).
+
 ## How it works
 
 1. `useGeolocation` asks the browser for your current coordinates.

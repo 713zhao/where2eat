@@ -5,6 +5,7 @@
   text-align: center;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
   max-width: 420px;
+  scroll-margin: 1rem;
   animation: pop-in 0.3s ease;
 }
 
@@ -37,7 +38,6 @@
 .result-meta {
   margin: 0;
   color: #6b7280;
-  text-transform: capitalize;
 }
 
 .result-plan {
