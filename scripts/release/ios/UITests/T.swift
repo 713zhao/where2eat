@@ -1,0 +1,94 @@
+import XCTest
+
+/// Drives the installed NomSpin app in the simulator with real taps, against the real website and services.
+/// Emoji and Chinese show as "?" boxes here: a simulator font fault, fine on a real iPhone.
+final class T: XCTestCase {
+  let a = XCUIApplication(bundleIdentifier: "com.where2eat.roulette")
+  let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+  override func setUp() { continueAfterFailure = true }
+  func check(_ name: String, _ ok: Bool) { print("SMOKE \(ok ? "PASS" : "FAIL") \(name)"); if !ok { shot("failed-" + name.prefix(20).replacingOccurrences(of: "/", with: "-")); XCTFail(name) } }
+  func shot(_ n: String) {
+    let dir = ProcessInfo.processInfo.environment["SHOTS"] ?? NSTemporaryDirectory()
+    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir + "/ios-" + n + ".png"))
+  }
+  func find(_ q: XCUIElementQuery, _ s: String) -> XCUIElement { q.matching(NSPredicate(format: "label CONTAINS[c] %@", s)).firstMatch }
+  /// Buttons, including the on/off ones (stars, Nearby/Favorites), which iOS lists as another type.
+  var buttons: XCUIElementQuery {
+    let kinds: [XCUIElement.ElementType] = [.button, .toggle, .switch]
+    return a.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@", kinds.map { $0.rawValue }))
+  }
+  func text(_ s: String, _ wait: TimeInterval = 10) -> Bool { find(a.staticTexts, s).waitForExistence(timeout: wait) }
+  func tap(_ s: String, _ wait: TimeInterval = 8) -> Bool {
+    let b = find(buttons, s)
+    guard b.waitForExistence(timeout: wait) else { return false }
+    for _ in 0..<6 { if b.isHittable { b.tap(); return true }; a.swipeUp(velocity: .slow) }
+    return false
+  }
+  func launch(_ lang: String = "en-US") { a.terminate(); a.launchArguments = ["-AppleLanguages", "(\(lang))"]; a.launch() }
+  /// Answers the iPhone's own location question, whichever language the simulator uses.
+  func location(allow: Bool) -> Bool {
+    let alert = sb.alerts.firstMatch
+    guard alert.waitForExistence(timeout: 15) else { return false }
+    let words = allow ? ["While Using", "使用App时", "使用 App 时"] : ["Don’t Allow", "不允许"]
+    for w in words { let b = find(alert.buttons, w); if b.exists { b.tap(); return true } }
+    return false
+  }
+  var stars: XCUIElementQuery { buttons.matching(NSPredicate(format: "label BEGINSWITH 'Favorite: ' OR label BEGINSWITH '收藏 '")) }
+  func spin(_ button: String = "SPIN", _ result: String = "Tonight's pick") -> Bool { a.swipeDown(velocity: .fast); return tap(button) && text(result, 15) }
+  func closeShareSheet() {
+    for l in ["Close", "关闭", "Cancel", "取消"] { let b = a.buttons[l].firstMatch; if b.exists && b.isHittable && b.frame.minY < 500 { b.tap(); return } }
+    a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+  }
+  func sheet() -> Bool { a.otherElements["ActivityListView"].waitForExistence(timeout: 12) }
+
+  // Runs in alphabetical order. A: fresh install, location refused.
+  func testALocationRefused() {
+    launch()
+    check("asks for location", location(allow: false))
+    check("location refused: says it uses a demo location", text("demo location", 15))
+    check("location refused: the wheel still has places", stars.firstMatch.waitForExistence(timeout: 40)); shot("1-refused")
+  }
+  func testBMain() {
+    a.resetAuthorizationStatus(for: .location)
+    launch()
+    check("asks again after a reset, allowed", location(allow: true))
+    let listed = stars.element(boundBy: 3).waitForExistence(timeout: 40)
+    check("lists real places nearby", listed); shot("2-home")
+    guard listed else { return }
+    check("no demo or backup warning", !find(a.staticTexts, "demo").exists)
+    let settings = a.buttons["Settings"].firstMatch
+    check("header is clear of the status bar", settings.exists && settings.frame.minY > 50)
+    check("Google map with pins is in the app", find(a.buttons, "1. ").waitForExistence(timeout: 15))
+    let first = stars.element(boundBy: 0).label
+    stars.element(boundBy: 0).tap(); stars.element(boundBy: 1).tap()
+    check("star saves favorites", find(buttons, "Favorites (2)").waitForExistence(timeout: 5))
+
+    check("add a place opens", tap("Add a place") && a.textFields.firstMatch.waitForExistence(timeout: 5))
+    a.textFields.firstMatch.tap(); a.typeText("Smoke Noodles"); shot("3-add")
+    let add = a.buttons["Add"].firstMatch
+    check("Add button can be reached with the keyboard open", add.exists && add.isHittable)
+    a.typeText("\n")
+    check("added place is on the list", text("Smoke Noodles", 5) && find(buttons, "Favorites (3)").exists)
+
+    a.swipeDown(velocity: .fast)
+    check("favorites wheel opens", tap("Favorites (3)")); sleep(1)
+    check("favorites wheel holds the saved places", stars.count == 3 && find(buttons, first).exists); shot("4-favorites")
+    check("spin picks a favorite", spin()); sleep(1); shot("5-winner")
+    check("winner can open Google Maps", find(a.links, "Open in Google Maps").exists)
+    check("share opens with the picture", tap("Share") && find(a.buttons, "Send picture").waitForExistence(timeout: 8)); sleep(1); shot("6-share")
+    check("picture opens the iPhone share sheet", tap("Send picture") && sheet()); sleep(1); shot("7-sheet")
+    closeShareSheet(); _ = a.otherElements["ActivityListView"].waitForNonExistence(timeout: 6)
+    check("text opens the iPhone share sheet", tap("Send as text") && sheet())
+    closeShareSheet()
+
+    launch()
+    check("favorites are still there after closing the app", find(buttons, "Favorites (3)").waitForExistence(timeout: 20))
+    check("settings open", tap("Settings") && text("Spin Settings")); shot("8-settings")
+  }
+  func testCChinese() {
+    launch("zh-Hans")
+    check("an iPhone in Chinese gets the Chinese app", find(a.buttons, "开转").waitForExistence(timeout: 20))
+    check("Chinese: lists real places", stars.firstMatch.waitForExistence(timeout: 40)); check("Chinese: winner shown", spin("开转", "今晚就吃这家")); shot("9-chinese")
+  }
+}

@@ -1,0 +1,145 @@
+// Every feature, clicked through in a phone-size Chrome. The map services are pretend ones, so this costs nothing
+// and can also try what happens when Google, or all of them, stop working.
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import { OUT, ROOT, SITE, chrome, reporter, serveDist, wait } from './lib.mjs'
+
+const { ok, step, done } = reporter('web')
+const site = await serveDist()
+const p = await chrome(9391)
+const { click, see, ev, type, poll } = p
+await p.cmd('Network.enable')
+await p.cmd('Network.setBlockedURLs', { urls: ['*maps.googleapis.com*'] }) // the real map is checked by live.mjs
+await p.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+  if (location.protocol !== 'http:') return
+  const q = new URLSearchParams(location.search), up = (q.get('up') ?? 'google').split(','), LAT = 1.2834, LON = 103.8607
+  if (q.has('fresh')) localStorage.clear()
+  if (!localStorage.getItem('where2eat.config.v1') && q.get('lang')) localStorage.setItem('where2eat.config.v1', JSON.stringify({ language: q.get('lang') }))
+  navigator.geolocation.getCurrentPosition = (good, bad) => setTimeout(() => q.has('denied') ? bad({ code: 1, PERMISSION_DENIED: 1, TIMEOUT: 3 }) : good({ coords: { latitude: LAT, longitude: LON } }), 50)
+  window.__calls = []; window.__shared = []
+  navigator.canShare = () => true
+  navigator.share = async (d) => { window.__shared.push(d) }
+  const N = 15, json = (d, status = 200) => new Response(JSON.stringify(d), { status })
+  const osm = (name) => ({ elements: Array.from({ length: N }, (_, i) => ({ type: 'node', id: i, lat: LAT + (i + 1) * 1e-4, lon: LON, tags: { name: name + ' ' + (i + 1), 'name:zh': '餐厅 ' + (i + 1), amenity: 'restaurant', cuisine: i % 2 ? 'thai' : 'pizza' } })) })
+  const real = window.fetch
+  window.fetch = async (url, init) => {
+    const u = String(url), is = (s) => up.includes(s)
+    if (u.startsWith('blob:') || u.startsWith('data:')) return real(url, init)
+    window.__calls.push({ u, body: init?.body })
+    if (u.endsWith('/api/places')) return is('google') ? json({ places: Array.from({ length: is('empty') ? 0 : N }, (_, i) => ({ id: 'g' + i, displayName: { text: 'Google Place ' + (i + 1) }, location: { latitude: LAT + (i + 1) * 1e-4, longitude: LON }, rating: 3 + i / 10, formattedAddress: i + ' Test Street', primaryType: 'restaurant' })) }) : json({ error: 'status 429' }, 502)
+    if (u.endsWith('/api/overpass')) return is('proxy') ? json(osm('Proxy Place')) : json({ error: 'down' }, 502)
+    if (u.includes('/api/interpreter')) { if (is('direct')) return json(is('empty') ? { elements: [] } : osm('Osm Place')); throw new TypeError('blocked') }
+    if (u.includes('/reverse')) return json({ address: { road: 'Bayfront Ave', city: 'Singapore' } })
+    if (u.includes('/search')) return is('nominatim') ? json(Array.from({ length: 5 }, (_, i) => ({ place_id: i, lat: String(LAT + (i + 1) * 1e-4), lon: String(LON), name: 'Backup Place ' + (i + 1), display_name: 'x' }))) : json([], 503)
+    throw new TypeError('unexpected request ' + u)
+  }
+})()` })
+const open = async (q, ready = `document.querySelectorAll('.legend-item').length>3`) => { await p.go(`${site.url}?${q}`); if (ready) await poll(ready, 15000) }
+const rows = () => ev(`document.querySelectorAll('.legend-item').length`)
+const names = () => ev(`[...document.querySelectorAll('.legend-name')].map(e=>e.textContent)`)
+const saved = () => ev(`JSON.parse(localStorage.getItem('where2eat.favorites.v1')??'[]')`)
+const star = (i) => click(`.legend-item:nth-child(${i}) .legend-star`)
+const spin = async () => { await click('.spin-button'); await see('.result-card', undefined, 15000); return ev(`document.querySelector('.result-name').textContent`) }
+const mode = (t) => click('.wheel-source button', t)
+
+// Wheel
+await open('fresh&lang=en')
+await step('opens with real places, address and the wheel', async () => { await see('.address-line', 'Bayfront Ave'); await p.shot('web-1-home'); return (await names())[0] === 'Google Place 1' })
+ok('one paid Google search per visit', (await ev(`__calls.filter(c=>c.u.endsWith('/api/places')).length`)) === 1, await ev('__calls.map(c=>c.u)'))
+await step('spin: the pointer stops on the announced winner', async () => {
+  const n = await rows(), w = await spin()
+  const deg = await ev(`(()=>{const m=new DOMMatrix(getComputedStyle(document.querySelector('.wheel')).transform);return (Math.atan2(m.b,m.a)*180/Math.PI+360)%360})()`)
+  const at = Math.floor(((360 - deg) % 360) / (360 / n))
+  if ((await names())[at] !== w) throw new Error(`pointer on ${(await names())[at]}, announced ${w}`)
+})
+await step('winner is on screen with a Google Maps link', async () => { await wait(900); await p.shot('web-2-winner'); return ev(`(()=>{const r=document.querySelector('.result-name').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.querySelector('.result-actions a').href.includes('query_place_id=g')})()`) })
+await step('spin without this one leaves it out', async () => { const w = await ev(`document.querySelector('.result-name').textContent`); await click('.result-actions button', 'exclude this'); return !(await names()).includes(w) })
+await step('spin again keeps the whole wheel', async () => { const n = await rows(); await spin(); await click('.result-actions button', 'Spin again'); return (await rows()) === n })
+await step('remove a place from the wheel, then put it back', async () => {
+  const [n] = await names()
+  await click('.legend-exclude-btn'); if ((await names()).includes(n)) return false
+  await click('.not-included summary'); await click('.not-included-btn'); return (await names()).includes(n)
+})
+
+// Settings
+await step('settings: number of places, radius and highest rated are saved and used', async () => {
+  await click('.icon-button')
+  await type('.modal-card input[max="30"]', '6'); await type('.modal-card input[max="3000"]', '1500')
+  await click('.chip', 'Highest rated'); await p.shot('web-3-settings'); await click('.modal-actions .btn-primary')
+  await poll(`document.querySelectorAll('.legend-item').length===6`)
+  return (await names())[0] === 'Google Place 15' && ev(`JSON.parse(__calls.filter(c=>c.u.endsWith('/api/places')).at(-1).body).radiusMeters===1500`)
+})
+await step('settings are remembered', async () => { await open('up=google'); return (await rows()) === 6 })
+
+// Favorites and own places
+await open('fresh&lang=en')
+await step('no favorites yet: explains what to do', async () => { await mode('Favorites'); await see('.legend-empty', 'No favorites yet'); if (!(await ev(`document.querySelector('.spin-button').disabled`))) return false; await mode('Nearby') })
+await step('star saves places, star again removes', async () => { await star(1); await star(2); await star(3); await star(3); await see('.wheel-source button', 'Favorites (2)'); return (await saved()).length === 2 })
+await step('add a missing place near me: on the wheel and in favorites', async () => {
+  await click('.add-place-button')
+  if (!(await ev(`document.querySelector('.modal-card [type=submit]').disabled`))) throw new Error('an empty name can be added')
+  await type('.modal-card input[type=text]', "Auntie May's Noodles"); await p.shot('web-4-add'); await click('.modal-card [type=submit]')
+  return (await names())[0] === "Auntie May's Noodles" && (await saved()).length === 3
+})
+await step('add a place somewhere else: only in favorites', async () => {
+  await click('.add-place-button'); await type('.modal-card input[type=text]', 'Far Cafe'); await click('.check-row input'); await click('.modal-card [type=submit]')
+  await p.shot('web-5-favorites'); return (await names()).join() === "Google Place 1,Google Place 2,Auntie May's Noodles,Far Cafe" && (await saved()).at(-1).lat === undefined
+})
+await step('favorites are still there after closing', async () => { await open('up=google'); await mode('Favorites'); return (await rows()) === 4 })
+await step('spinning favorites picks a favorite; skipping all starts over', async () => {
+  for (let i = 0; i < 4; i++) { const list = await names(); if (!list.includes(await spin())) return false; await click('.result-actions button', 'exclude this') }
+  return (await rows()) === 4
+})
+await step('deleting an own place asks first', async () => { p.dialogs.length = 0; await star(4); return p.dialogs[0]?.includes('Far Cafe') && (await saved()).length === 3 })
+await step('Google details are dropped after 30 days (Google terms)', async () => {
+  const f = (id, days) => ({ id, name: id, amenity: 'restaurant', googlePlaceId: id, lat: 1.29, lon: 103.86, address: 'x', savedAt: Date.now() - days * 864e5 })
+  await ev(`localStorage.setItem('where2eat.favorites.v1', '${JSON.stringify([f('old', 31), f('new', 1)])}')`)
+  await open('up=google'); await mode('Favorites')
+  const [old, fresh] = await ev(`[...document.querySelectorAll('.legend-distance')].map(e=>e.textContent)`)
+  if (old !== '' || !fresh) throw new Error(`distances shown: old "${old}", new "${fresh}"`)
+})
+
+// Share
+await open('fresh&lang=en')
+await step('share: picture is made and its QR code opens NomSpin', async () => {
+  await spin(); await click('.btn-share'); await see('.share-preview'); await wait(400); await p.shot('web-6-share')
+  await click('.share-actions .btn-primary'); await poll('__shared.length===1')
+  const b64 = await ev(`new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(__shared[0].files[0])})`)
+  fs.writeFileSync(`${OUT}/shots/web-7-card.png`, Buffer.from(b64, 'base64'))
+  const qr = execFileSync('swift', [`${ROOT}/scripts/release/qr.swift`, `${OUT}/shots/web-7-card.png`], { encoding: 'utf8' })
+  if (!qr.includes(SITE)) throw new Error(`QR says ${qr}`)
+  return !(await ev(`'text' in __shared[0]`)) // WeChat refuses a picture mixed with text
+})
+await step('share as text: place, map link and NomSpin link', async () => { const w = await ev(`document.querySelector('.result-name').textContent`); await click('.share-actions .btn-secondary'); const { text } = await ev('({text:__shared[1].text})'); return text.includes(w) && text.includes('google.com/maps') && text.includes(SITE) })
+await step('sharing an own place does not give away my position', async () => {
+  await open('fresh&lang=en'); await click('.add-place-button'); await type('.modal-card input[type=text]', 'My Place'); await click('.modal-card [type=submit]'); await mode('Favorites')
+  await spin(); await click('.btn-share'); await see('.share-preview'); await click('.share-actions .btn-secondary'); await poll('__shared.length===1')
+  const text = await ev('__shared[0].text'); return text.includes('My Place') && !text.includes('1.28') && !text.includes('103.86')
+})
+
+// When services stop working
+await step('Google stopped (trial over): OpenStreetMap is used', async () => { await open('fresh&lang=en&up=direct,proxy,nominatim'); return (await names())[0] === 'Osm Place 1' && !!(await spin()) })
+await step('Google finds nothing: OpenStreetMap is used', async () => { await open('fresh&lang=en&up=google,empty,proxy'); return (await names())[0] === 'Proxy Place 1' })
+await step('OpenStreetMap blocked too: our own server fetches it', async () => { await open('fresh&lang=en&up=proxy,nominatim'); await see('.banner', 'backup connection'); return (await names())[0] === 'Proxy Place 1' })
+await step('last backup works', async () => { await open('fresh&lang=en&up=nominatim'); return (await names())[0] === 'Backup Place 1' })
+await step('everything down: demo places, clearly labelled, cannot be shared or saved', async () => { await open('fresh&lang=en&up=none'); await see('.banner-warn', 'demo restaurants'); await spin(); await p.shot('web-8-demo'); return ev(`!document.querySelector('.btn-share')&&!document.querySelector('.legend-star')`) })
+await step('nothing nearby: says so and offers a bigger radius', async () => { await open('fresh&lang=en&up=direct,empty', `!!document.querySelector('.legend-empty')`); await see('.banner-warn', 'No restaurants found') })
+await step('location refused: demo location, clearly labelled, and works', async () => { await open('fresh&lang=en&denied'); await see('.banner-warn', 'demo location'); return !!(await spin()) })
+await step('location refused later: last known place is used', async () => { await open('fresh&lang=en'); await wait(300); await open('denied'); await see('.banner-warn', 'last known location') })
+
+// Chinese
+await step('Chinese: screens, search language and share picture', async () => {
+  await open('fresh&lang=zh'); await see('.wheel-source button', '收藏')
+  if (!(await ev(`__calls.some(c=>c.body?.includes('zh-CN'))&&document.documentElement.lang==='zh-CN'`))) return false
+  await spin(); await click('.btn-share'); await see('.share-preview'); await wait(400); await p.shot('web-9-chinese')
+})
+await step('switching language in settings', async () => { await open('fresh&lang=en'); await click('.icon-button'); await click('.chip', '中文'); await click('.modal-actions .btn-primary'); await see('.wheel-source button', '收藏') })
+for (const width of [320, 390]) await step(`page never slides sideways, also while the wheel turns (${width} wide)`, async () => {
+  await p.cmd('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 1, mobile: true })
+  await open('fresh&lang=en')
+  await ev(`window.__widest=0;setInterval(()=>{__widest=Math.max(__widest,document.documentElement.scrollWidth)},30)`)
+  await spin(); await p.shot(`web-10-${width}`)
+  const widest = await ev('__widest'); if (widest > width) throw new Error(`${widest} wide`)
+})
+ok('no script errors on any screen', !p.errors.length, p.errors)
+p.close(); site.stop(); done()

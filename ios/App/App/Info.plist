@@ -41,6 +41,8 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>NomSpin uses your location to find restaurants and cafes near you and put them on the wheel.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>NomSpin uses your location to find restaurants and cafes near you and put them on the wheel.</string>
 	<key>CFBundleLocalizations</key>

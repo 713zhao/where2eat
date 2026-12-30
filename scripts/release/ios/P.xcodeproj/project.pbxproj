@@ -1,0 +1,18 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 77; objects = {
+R = {isa = PBXProject; buildConfigurationList = CL; compatibilityVersion = "Xcode 16.0"; mainGroup = G; productRefGroup = PG; targets = (TA, TU); attributes = {TargetAttributes = {TU = {TestTargetID = TA;};};};};
+G = {isa = PBXGroup; children = (GA, GU, PG); sourceTree = "<group>";};
+PG = {isa = PBXGroup; children = (PA, PU); name = Products; sourceTree = "<group>";};
+GA = {isa = PBXFileSystemSynchronizedRootGroup; path = Host; sourceTree = "<group>";};
+GU = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>";};
+PA = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Host.app; sourceTree = BUILT_PRODUCTS_DIR;};
+PU = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = UITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+SA = {isa = PBXSourcesBuildPhase; files = ();}; SU = {isa = PBXSourcesBuildPhase; files = ();};
+TA = {isa = PBXNativeTarget; name = Host; productName = Host; productReference = PA; productType = "com.apple.product-type.application"; buildPhases = (SA); fileSystemSynchronizedGroups = (GA); buildConfigurationList = CA; dependencies = ();};
+TU = {isa = PBXNativeTarget; name = UITests; productName = UITests; productReference = PU; productType = "com.apple.product-type.bundle.ui-testing"; buildPhases = (SU); fileSystemSynchronizedGroups = (GU); buildConfigurationList = CU; dependencies = (DP);};
+DP = {isa = PBXTargetDependency; target = TA; targetProxy = PX;}; PX = {isa = PBXContainerItemProxy; containerPortal = R; proxyType = 1; remoteGlobalIDString = TA; remoteInfo = Host;};
+CL = {isa = XCConfigurationList; defaultConfigurationName = Debug; buildConfigurations = (B0);}; CA = {isa = XCConfigurationList; defaultConfigurationName = Debug; buildConfigurations = (B1);}; CU = {isa = XCConfigurationList; defaultConfigurationName = Debug; buildConfigurations = (B2);};
+B0 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; GENERATE_INFOPLIST_FILE = YES; CODE_SIGNING_ALLOWED = YES; CODE_SIGN_IDENTITY = "-"; ONLY_ACTIVE_ARCH = YES; TARGETED_DEVICE_FAMILY = 1;};};
+B1 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = Host; PRODUCT_BUNDLE_IDENTIFIER = local.smoke.host; INFOPLIST_KEY_UILaunchScreen_Generation = YES;};};
+B2 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = UITests; PRODUCT_BUNDLE_IDENTIFIER = local.smoke.uitests; TEST_TARGET_NAME = Host;};};
+}; rootObject = R; }

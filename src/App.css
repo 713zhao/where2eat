@@ -6,6 +6,7 @@
   flex-direction: column;
   gap: 1.25rem;
   align-items: center;
+  overflow-x: clip; /* the turning wheel's corners would make the page slide sideways */
 }
 
 .app-header {

@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "smoke": "node scripts/release/smoke.mjs",
+    "release:ios": "bash scripts/release/build-ios.sh",
+    "release:check": "node scripts/release/check.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^9.2.1",
