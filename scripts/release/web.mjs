@@ -86,6 +86,7 @@ await step('spin: the pointer stops on the announced winner', async () => {
 })
 await step('winner pops up in a window over the wheel, with a Google Maps link', async () => { await wait(400); await p.shot('web-2-winner'); return ev(`(()=>{const c=document.querySelector('[role=dialog]'),r=c.getBoundingClientRect(),b=document.querySelector('.modal-backdrop').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&b.height>=innerHeight&&c.scrollHeight<=c.clientHeight&&document.querySelector('.result-actions a').href.includes('query_place_id=g')})()`) })
 await step('the window closes and the winner stays marked in the list', async () => { await click('.result-close'); return ev(`!document.querySelector('.result-card')&&!!document.querySelector('.legend-item.is-winner')`) })
+await step('the spin also ends when the animation does not run', async () => { await ev(`document.head.insertAdjacentHTML('beforeend','<style id=still>.wheel{transition:none!important}</style>')`); await spin(); await click('.result-close'); await ev(`document.getElementById('still').remove()`) })
 await step('spin without this one leaves it out', async () => { const w = await spin(); await click('.result-actions button', 'exclude this'); return !(await names()).includes(w) })
 await step('spin again keeps the whole wheel', async () => { const n = await rows(); await spin(); await click('.result-actions button', 'Spin again'); return (await rows()) === n })
 await step('remove a place from the wheel, then put it back', async () => {

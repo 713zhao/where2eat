@@ -112,7 +112,11 @@ function App() {
   useEffect(() => {
     const open = (url: string) => {
       const list = readListLink(url);
-      if (list) setReceived(list);
+      if (!list) return;
+      setReceived(list);
+      setShowShareList(false);
+      setShowAddPlace(false);
+      setShowConfig(false);
     };
     if (isNativeApp) {
       const listener = NativeApp.addListener('appUrlOpen', ({ url }) => open(url));

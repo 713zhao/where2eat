@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../i18n';
 import type { Restaurant } from '../types';
 import { SLICE_COLORS } from '../utils/colors';
@@ -14,6 +14,9 @@ interface RouletteWheelProps {
   onSpinEnd: (winner: Restaurant) => void;
 }
 
+// Longer than the turn in RouletteWheel.css.
+const SPIN_TIMEOUT_MS = 4500;
+
 function normalizeDeg(deg: number): number {
   return ((deg % 360) + 360) % 360;
 }
@@ -22,6 +25,9 @@ export function RouletteWheel({ items, spinning, disabled, onSpinStart, onSpinEn
   const t = useT();
   const [rotation, setRotation] = useState(0);
   const pendingWinner = useRef<Restaurant | null>(null);
+
+  const fallback = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(fallback.current), []);
 
   const sliceAngle = items.length > 0 ? 360 / items.length : 0;
 
@@ -62,9 +68,12 @@ export function RouletteWheel({ items, spinning, disabled, onSpinStart, onSpinEn
 
     onSpinStart();
     setRotation(nextRotation);
+    // Without an animation the browser never says it ended, and the wheel would hang on "Spinning…".
+    fallback.current = setTimeout(finishSpin, SPIN_TIMEOUT_MS);
   }
 
-  function handleTransitionEnd() {
+  function finishSpin() {
+    clearTimeout(fallback.current);
     if (pendingWinner.current) {
       onSpinEnd(pendingWinner.current);
       pendingWinner.current = null;
@@ -77,7 +86,7 @@ export function RouletteWheel({ items, spinning, disabled, onSpinStart, onSpinEn
       <div
         className="wheel"
         style={{ background, transform: `rotate(${rotation}deg)` }}
-        onTransitionEnd={handleTransitionEnd}
+        onTransitionEnd={finishSpin}
       >
         {labels.map((label) => (
           <span

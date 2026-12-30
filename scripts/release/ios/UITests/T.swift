@@ -92,13 +92,13 @@ final class T: XCTestCase {
     check("veto can be stopped", tap("Stop") && text("1 vetoed", 5))
     check("share this list opens with its QR code", { a.swipeDown(velocity: .fast); return tap("Favorites (3)") && tap("Share this list") && a.images.firstMatch.waitForExistence(timeout: 5) }()); sleep(1); shot("11-share-list")
     check("the list link opens the iPhone share sheet", tap("Send link") && sheet())
-    closeShareSheet()
+    closeShareSheet(); _ = a.otherElements["ActivityListView"].waitForNonExistence(timeout: 6)
     let code = Data("[[\"g:smoke1\",\"Shared Smoke Cafe\"]]".utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")
     a.open(URL(string: "nomspin://open#list=" + code)!)
     check("a shared list opens in the app", text("1 place shared with you", 10) && text("Shared Smoke Cafe", 3)); shot("12-received")
     check("shared places are added", tap("Add to my favorites") && find(buttons, "Favorites (4)").waitForExistence(timeout: 5))
     a.terminate(); a.open(URL(string: "nomspin://open#list=" + code)!)
-    check("a shared list also opens when the app was closed", text("1 place shared with you", 15) && tap("Cancel"))
+    check("a shared list also opens when the app was closed", text("Shared Smoke Cafe", 15) && (tap("取消", 2) || tap("Cancel", 2))) // in the phone's own language
 
     launch()
     check("same spot again: the list is there at once", stars.firstMatch.waitForExistence(timeout: 4) && text("List saved", 3))
