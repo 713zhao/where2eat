@@ -1,4 +1,4 @@
-# where2eat 🎡
+# NomSpin 🎡 (where2eat)
 
 Can't decide where your group should eat? Spin the wheel.
 
@@ -145,7 +145,7 @@ error instead of breaking the rest of the app.
 
 ## iPhone app
 
-`ios/` is a [Capacitor](https://capacitorjs.com) app (bundle ID `com.where2eat.roulette`). The web app is bundled
+`ios/` is NomSpin, a [Capacitor](https://capacitorjs.com) app (bundle ID `com.where2eat.roulette`). The web app is bundled
 inside it; only the `/api` calls go to the live site (`src/api/backend.ts`).
 
 ```bash

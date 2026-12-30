@@ -1,4 +1,4 @@
-// Fills in the App Store Connect record for Where2Eat from listing.json + screenshots/. Safe to run again.
+// Fills in the App Store Connect record for NomSpin from listing.json + screenshots/. Safe to run again.
 // Needs an app record for the bundle ID (Apple only lets you create that on the website). It never submits for review.
 // Usage: ASC_KEY_ID=... ASC_ISSUER_ID=... node store/fill-appstore.mjs
 import { createHash, createPrivateKey, sign } from 'node:crypto';

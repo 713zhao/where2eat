@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Where2Eat</string>
+	<string>NomSpin</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -42,7 +42,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Where2Eat uses your location to find restaurants and cafes near you and put them on the wheel.</string>
+	<string>NomSpin uses your location to find restaurants and cafes near you and put them on the wheel.</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>

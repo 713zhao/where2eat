@@ -156,7 +156,7 @@ function App() {
     <I18nProvider value={t}>
     <div className="app-shell">
       <header className="app-header">
-        <h1>🎡 where2eat</h1>
+        <h1>🎡 NomSpin</h1>
         <button className="icon-button" onClick={() => setShowConfig(true)} aria-label={t.settings}>
           ⚙️
         </button>
