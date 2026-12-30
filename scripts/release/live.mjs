@@ -20,11 +20,16 @@ await Promise.all([
     if (google) ok('Google restaurant search answers', true)
     else warn('Google restaurant search is NOT working (trial over, or limit reached?)', { status: r.s, ...r.d })
   })(),
-  step('OpenStreetMap backup answers (used when Google stops)', async () => {
+  (async () => {
+    // The app asks OpenStreetMap's servers directly first, then through our own server. They are free community
+    // servers that are sometimes down, so one working route is enough.
     const query = `[out:json][timeout:20];node["amenity"="restaurant"](around:500,${at.lat},${at.lon});out tags;`
-    for (let i = 0; i < 3; i++) if ((await post('/api/overpass', { query })).d.elements?.length) return true
-    return false
-  }),
+    const direct = async (host) => (await (await fetch(`https://${host}/api/interpreter`, { method: 'POST', headers: { 'User-Agent': 'nomspin-release-check/1.0' }, body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(15000) })).json()).elements.length > 0 || Promise.reject()
+    const tries = { directly: () => Promise.any(['overpass-api.de', 'overpass.kumi.systems'].map(direct)), 'through our server': async () => (await post('/api/overpass', { query })).d.elements.length > 0 }
+    const down = (await Promise.all(Object.entries(tries).map(async ([name, f]) => ((await f().catch(() => false)) ? null : name)))).filter(Boolean)
+    ok('OpenStreetMap backup answers (used when Google stops)', down.length < 2, 'both routes are down')
+    if (down.length === 1) warn('one of the two OpenStreetMap routes is down', down[0])
+  })(),
 ])
 
 const p = await chrome(9392)
