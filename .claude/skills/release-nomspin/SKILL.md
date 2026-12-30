@@ -26,7 +26,7 @@ npm run smoke -- web ios     # only some parts; does not count for a release
 ```
 
 - `api` the two server functions with a pretend Google: errors, limits, and that the paid field list has not grown
-- `web` every feature clicked through in Chrome with pretend map services: wheel, settings, favorites, adding a place, sharing and its QR code, Chinese, and Google, OpenStreetMap or location not working
+- `web` every feature clicked through in Chrome with pretend map services: wheel, number of places, winner window, saved lists (30 days, refresh), settings, favorites, adding a place, sharing and its QR code, Chinese, and Google, OpenStreetMap or location not working
 - `live` the real website: same version as this commit, Google search, OpenStreetMap backup, map
 - `ios` fresh install in the simulator with real taps: location refused and allowed, map, favorites, adding, share sheet, restart, Chinese
 

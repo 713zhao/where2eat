@@ -49,6 +49,9 @@ export interface RouletteConfig {
   language: Language;
 }
 
+export const MIN_WHEEL_ITEMS = 2;
+export const MAX_WHEEL_ITEMS = 30;
+
 export const DEFAULT_CONFIG: RouletteConfig = {
   radiusMeters: 1000,
   budgetPerPerson: 10,

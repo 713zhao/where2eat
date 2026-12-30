@@ -8,6 +8,8 @@ import './RouletteWheel.css';
 interface RouletteWheelProps {
   items: Restaurant[];
   spinning: boolean;
+  /** True while a new list is on its way: it would change the slices mid-spin. */
+  disabled: boolean;
   onSpinStart: () => void;
   onSpinEnd: (winner: Restaurant) => void;
 }
@@ -16,7 +18,7 @@ function normalizeDeg(deg: number): number {
   return ((deg % 360) + 360) % 360;
 }
 
-export function RouletteWheel({ items, spinning, onSpinStart, onSpinEnd }: RouletteWheelProps) {
+export function RouletteWheel({ items, spinning, disabled, onSpinStart, onSpinEnd }: RouletteWheelProps) {
   const t = useT();
   const [rotation, setRotation] = useState(0);
   const pendingWinner = useRef<Restaurant | null>(null);
@@ -44,7 +46,7 @@ export function RouletteWheel({ items, spinning, onSpinStart, onSpinEnd }: Roule
   }, [items, sliceAngle]);
 
   function handleSpinClick() {
-    if (spinning || items.length === 0) return;
+    if (spinning || disabled || items.length === 0) return;
 
     const winnerIndex = Math.floor(Math.random() * items.length);
     pendingWinner.current = items[winnerIndex];
@@ -90,7 +92,7 @@ export function RouletteWheel({ items, spinning, onSpinStart, onSpinEnd }: Roule
       <button
         className="spin-button"
         onClick={handleSpinClick}
-        disabled={spinning || items.length === 0}
+        disabled={spinning || disabled || items.length === 0}
       >
         {spinning ? t.spinning : t.spin}
       </button>

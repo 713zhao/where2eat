@@ -113,20 +113,6 @@ export function ConfigModal({
           </div>
         </fieldset>
 
-        <label className="field">
-          <span>
-            {t.maxOnWheel} <strong>{draft.maxWheelItems}</strong>
-          </span>
-          <input
-            type="range"
-            min={4}
-            max={30}
-            step={1}
-            value={draft.maxWheelItems}
-            onChange={(e) => setDraft({ ...draft, maxWheelItems: Number(e.target.value) })}
-          />
-        </label>
-
         <fieldset className="field">
           <span>{t.wheelPicks}</span>
           <div className="chip-row">

@@ -37,7 +37,6 @@ final class T: XCTestCase {
   var stars: XCUIElementQuery { buttons.matching(NSPredicate(format: "label BEGINSWITH 'Favorite: ' OR label BEGINSWITH '收藏 '")) }
   func spin(_ button: String = "SPIN", _ result: String = "Tonight's pick") -> Bool { a.swipeDown(velocity: .fast); return tap(button) && text(result, 15) }
   func closeShareSheet() {
-    for l in ["Close", "关闭", "Cancel", "取消"] { let b = a.buttons[l].firstMatch; if b.exists && b.isHittable && b.frame.minY < 500 { b.tap(); return } }
     a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
   }
   func sheet() -> Bool { a.otherElements["ActivityListView"].waitForExistence(timeout: 12) }
@@ -61,6 +60,9 @@ final class T: XCTestCase {
     check("header is clear of the status bar", settings.exists && settings.frame.minY > 50)
     check("Google map with pins is in the app", find(a.buttons, "1. ").waitForExistence(timeout: 15))
     let first = stars.element(boundBy: 0).label
+    let n = stars.count
+    check("fewer places with the − button at the top", tap("Fewer places")); sleep(1)
+    check("the wheel has one place less", stars.count == n - 1)
     stars.element(boundBy: 0).tap(); stars.element(boundBy: 1).tap()
     check("star saves favorites", find(buttons, "Favorites (2)").waitForExistence(timeout: 5))
 
@@ -75,6 +77,8 @@ final class T: XCTestCase {
     check("favorites wheel opens", tap("Favorites (3)")); sleep(1)
     check("favorites wheel holds the saved places", stars.count == 3 && find(buttons, first).exists); shot("4-favorites")
     check("spin picks a favorite", spin()); sleep(1); shot("5-winner")
+    let map = find(a.links, "Open in Google Maps")
+    check("winner pops up fully on screen", map.exists && map.isHittable && a.buttons["Close"].firstMatch.isHittable)
     check("winner can open Google Maps", find(a.links, "Open in Google Maps").exists)
     check("share opens with the picture", tap("Share") && find(a.buttons, "Send picture").waitForExistence(timeout: 8)); sleep(1); shot("6-share")
     check("picture opens the iPhone share sheet", tap("Send picture") && sheet()); sleep(1); shot("7-sheet")
@@ -83,6 +87,7 @@ final class T: XCTestCase {
     closeShareSheet()
 
     launch()
+    check("same spot again: the list is there at once", stars.firstMatch.waitForExistence(timeout: 4) && text("List saved", 3))
     check("favorites are still there after closing the app", find(buttons, "Favorites (3)").waitForExistence(timeout: 20))
     check("settings open", tap("Settings") && text("Spin Settings")); shot("8-settings")
   }

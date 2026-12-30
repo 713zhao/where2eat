@@ -12,10 +12,10 @@ await p.cmd('Network.enable')
 await p.cmd('Network.setBlockedURLs', { urls: ['*maps.googleapis.com*'] }) // the real map is checked by live.mjs
 await p.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
   if (location.protocol !== 'http:') return
-  const q = new URLSearchParams(location.search), up = (q.get('up') ?? 'google').split(','), LAT = 1.2834, LON = 103.8607
+  const q = new URLSearchParams(location.search), up = (q.get('up') ?? 'google').split(','), LAT = 1.2834 + Number(q.get('moved') ?? 0) / 111195, LON = 103.8607 // moved: metres north
   if (q.has('fresh')) localStorage.clear()
   if (!localStorage.getItem('where2eat.config.v1') && q.get('lang')) localStorage.setItem('where2eat.config.v1', JSON.stringify({ language: q.get('lang') }))
-  navigator.geolocation.getCurrentPosition = (good, bad) => setTimeout(() => q.has('denied') ? bad({ code: 1, PERMISSION_DENIED: 1, TIMEOUT: 3 }) : good({ coords: { latitude: LAT, longitude: LON } }), 50)
+  navigator.geolocation.getCurrentPosition = (good, bad) => setTimeout(() => q.has('denied') ? bad({ code: 1, PERMISSION_DENIED: 1, TIMEOUT: 3 }) : good({ coords: { latitude: LAT, longitude: LON } }), Number(q.get('slow') ?? 50))
   window.__calls = []; window.__shared = []
   navigator.canShare = () => true
   navigator.share = async (d) => { window.__shared.push(d) }
@@ -52,8 +52,9 @@ await step('spin: the pointer stops on the announced winner', async () => {
   const at = Math.floor(((360 - deg) % 360) / (360 / n))
   if ((await names())[at] !== w) throw new Error(`pointer on ${(await names())[at]}, announced ${w}`)
 })
-await step('winner is on screen with a Google Maps link', async () => { await wait(900); await p.shot('web-2-winner'); return ev(`(()=>{const r=document.querySelector('.result-name').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.querySelector('.result-actions a').href.includes('query_place_id=g')})()`) })
-await step('spin without this one leaves it out', async () => { const w = await ev(`document.querySelector('.result-name').textContent`); await click('.result-actions button', 'exclude this'); return !(await names()).includes(w) })
+await step('winner pops up in a window over the wheel, with a Google Maps link', async () => { await wait(400); await p.shot('web-2-winner'); return ev(`(()=>{const c=document.querySelector('[role=dialog]'),r=c.getBoundingClientRect(),b=document.querySelector('.modal-backdrop').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&b.height>=innerHeight&&c.scrollHeight<=c.clientHeight&&document.querySelector('.result-actions a').href.includes('query_place_id=g')})()`) })
+await step('the window closes and the winner stays marked in the list', async () => { await click('.result-close'); return ev(`!document.querySelector('.result-card')&&!!document.querySelector('.legend-item.is-winner')`) })
+await step('spin without this one leaves it out', async () => { const w = await spin(); await click('.result-actions button', 'exclude this'); return !(await names()).includes(w) })
 await step('spin again keeps the whole wheel', async () => { const n = await rows(); await spin(); await click('.result-actions button', 'Spin again'); return (await rows()) === n })
 await step('remove a place from the wheel, then put it back', async () => {
   const [n] = await names()
@@ -62,9 +63,20 @@ await step('remove a place from the wheel, then put it back', async () => {
 })
 
 // Settings
-await step('settings: number of places, radius and highest rated are saved and used', async () => {
+await step('number of places: − and + above the wheel, and it is remembered', async () => {
+  const n = await rows(), size = (t) => click(`.wheel-size [aria-label="${t}"]`)
+  await size('Fewer places'); await size('Fewer places'); if ((await rows()) !== n - 2) throw new Error(`${await rows()} after − − from ${n}`)
+  await size('More places'); if ((await rows()) !== n - 1) return false
+  const top = await ev(`document.querySelector('.wheel-size').getBoundingClientRect().bottom<=document.querySelector('.wheel-container').getBoundingClientRect().top`)
+  await open('up=google'); if ((await rows()) !== n - 1) throw new Error('forgotten after closing')
+  for (let i = 0; i < 40 && (await ev(`!document.querySelector('.wheel-size [aria-label="Fewer places"]').disabled`)); i++) await size('Fewer places')
+  if ((await rows()) !== 2) throw new Error(`smallest is ${await rows()}`)
+  for (let i = 2; i < 6; i++) await size('More places')
+  return top && (await rows()) === 6
+})
+await step('settings: radius and highest rated are saved and used', async () => {
   await click('.icon-button')
-  await type('.modal-card input[max="30"]', '6'); await type('.modal-card input[max="3000"]', '1500')
+  await type('.modal-card input[max="3000"]', '1500')
   await click('.chip', 'Highest rated'); await p.shot('web-3-settings'); await click('.modal-actions .btn-primary')
   await poll(`document.querySelectorAll('.legend-item').length===6`)
   return (await names())[0] === 'Google Place 15' && ev(`JSON.parse(__calls.filter(c=>c.u.endsWith('/api/places')).at(-1).body).radiusMeters===1500`)
@@ -97,6 +109,33 @@ await step('Google details are dropped after 30 days (Google terms)', async () =
   await open('up=google'); await mode('Favorites')
   const [old, fresh] = await ev(`[...document.querySelectorAll('.legend-distance')].map(e=>e.textContent)`)
   if (old !== '' || !fresh) throw new Error(`distances shown: old "${old}", new "${fresh}"`)
+})
+
+// Saved lists
+const searches = () => ev(`__calls.filter(c=>c.u.endsWith('/api/places')).length`)
+const age = (days) => ev(`localStorage.setItem('where2eat.places.v1',JSON.stringify(JSON.parse(localStorage.getItem('where2eat.places.v1')).map(s=>({...s,savedAt:Date.now()-${days}*864e5}))))`)
+await open('fresh&lang=en')
+await wait(300)
+await step('same spot again: list is there at once, before the location, without a new search', async () => {
+  await p.go(`${site.url}?slow=4000`); await poll(`document.querySelectorAll('.legend-item').length>3`, 2000); await see('.address-line', 'Bayfront Ave')
+  if (!(await spin())) return false
+  await wait(1000); await see('.result-card'); await see('.tagline', 'List saved'); await p.shot('web-11-saved'); return (await searches()) === 0
+})
+await step('a short walk away: same list, new distances, no search', async () => { await open('moved=150'); await wait(500); const d = await ev(`document.querySelector('.legend-distance').textContent`); if (await searches()) throw new Error('searched'); return parseInt(d) < 30 && (await names())[0] !== 'Google Place 1' })
+await step('somewhere else: searches there, and both spots are remembered', async () => {
+  await open('moved=5000'); await poll(`__calls.some(c=>c.u.endsWith('/api/places'))`); await wait(500); if ((await searches()) !== 1) return false
+  await open('moved=0'); await wait(400); if (await searches()) return false
+  await open('moved=5000'); await wait(400); return (await searches()) === 0 && (await names())[0] === 'Google Place 1'
+})
+await step('refresh button searches again, once', async () => { await open('moved=0'); await wait(400); await click('.tagline button', 'Refresh list'); await poll(`__calls.some(c=>c.u.endsWith('/api/places'))`); await wait(600); return (await searches()) === 1 && !(await ev(`document.querySelector('.tagline').textContent.includes('List saved')`)) })
+await step('refresh after moving also searches only once', async () => { await open('moved=0'); await wait(400); await ev(`navigator.geolocation.getCurrentPosition=(f)=>setTimeout(()=>f({coords:{latitude:1.5,longitude:103.8607}}),50)`); await click('.tagline button', 'Refresh list'); await poll(`__calls.some(c=>c.u.endsWith('/api/places'))`); await wait(800); return (await searches()) === 1 })
+await step('after 29 days still saved; after a month it searches again by itself', async () => {
+  await age(29); await open('moved=0'); await wait(400); if (await searches()) return false
+  await age(31); await open('moved=0'); await wait(400); return (await searches()) === 1
+})
+await step('another radius is another search', async () => { await click('.icon-button'); await type('.modal-card input[max="3000"]', '2000'); await click('.modal-actions .btn-primary'); await wait(500); return (await searches()) === 2 })
+await step('new list during a favorites spin leaves the spin alone', async () => {
+  await star(1); await mode('Favorites'); await click('.tagline button', 'Refresh list'); await click('.spin-button'); await see('.result-card', undefined, 15000); await wait(300); return (await ev(`!!document.querySelector('.result-card')`)) && (await searches()) === 3
 })
 
 // Share
@@ -133,7 +172,7 @@ await step('Chinese: screens, search language and share picture', async () => {
   if (!(await ev(`__calls.some(c=>c.body?.includes('zh-CN'))&&document.documentElement.lang==='zh-CN'`))) return false
   await spin(); await click('.btn-share'); await see('.share-preview'); await wait(400); await p.shot('web-9-chinese')
 })
-await step('switching language in settings', async () => { await open('fresh&lang=en'); await click('.icon-button'); await click('.chip', '中文'); await click('.modal-actions .btn-primary'); await see('.wheel-source button', '收藏') })
+await step('switching language in settings', async () => { await open('fresh&lang=en'); await click('.icon-button'); await click('.chip', '中文'); await click('.modal-actions .btn-primary'); await see('.wheel-source button', '收藏'); await open('up=google'); await see('.wheel-source button', '收藏') })
 for (const width of [320, 390]) await step(`page never slides sideways, also while the wheel turns (${width} wide)`, async () => {
   await p.cmd('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 1, mobile: true })
   await open('fresh&lang=en')

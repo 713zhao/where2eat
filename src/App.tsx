@@ -1,8 +1,9 @@
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { reverseGeocode } from './api/nominatim';
 import { isNativeApp } from './api/backend';
 import { fetchNearbyPlaces, type PlacesResult } from './api/places';
+import { dropOldSearches, findSavedSearch, saveSearch } from './api/placesCache';
 import { AddPlaceModal } from './components/AddPlaceModal';
 import { ConfigModal } from './components/ConfigModal';
 import { Credits } from './components/Credits';
@@ -13,6 +14,7 @@ import { ResultCard } from './components/ResultCard';
 import { RestaurantLegend } from './components/RestaurantLegend';
 import { RouletteWheel } from './components/RouletteWheel';
 import { WheelSource, type WheelMode } from './components/WheelSource';
+import { WheelSize } from './components/WheelSize';
 import { useBlacklist } from './hooks/useBlacklist';
 import { useConfig } from './hooks/useConfig';
 import { useFavorites, type NewPlace } from './hooks/useFavorites';
@@ -41,6 +43,7 @@ function App() {
   const { blacklist, toggleBlacklist } = useBlacklist();
   const { favorites, toggleFavorite, addPlace, refreshFrom } = useFavorites();
   const [mode, setMode] = useState<WheelMode>('nearby');
+  const modeRef = useRef(mode);
   const [showAddPlace, setShowAddPlace] = useState(false);
 
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
@@ -50,10 +53,14 @@ function App() {
   const [fetchErrorDetail, setFetchErrorDetail] = useState<string | null>(null);
   const [currentAddress, setCurrentAddress] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const forceSearch = useRef(false);
+  /** When the list on screen was saved, if it didn't come from a new search. */
+  const [savedAt, setSavedAt] = useState<number | null>(null);
 
   const [excludedIds, setExcludedIds] = useState<Set<string>>(new Set());
   const [selectedCuisines, setSelectedCuisines] = useState<Set<string>>(new Set());
   const [winner, setWinner] = useState<Restaurant | null>(null);
+  const [showResult, setShowResult] = useState(false);
   const [spinning, setSpinning] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
 
@@ -67,8 +74,25 @@ function App() {
   const activeTypesKey = activeTypes.join(',');
 
   const savedFallback: LatLon | null = lastLocation ? { lat: lastLocation.lat, lon: lastLocation.lon } : null;
-  const effectivePosition: LatLon | null =
-    position ?? (!geoLoading && geoError ? (savedFallback ?? FALLBACK_CENTER) : null);
+  const searchOptions = { radiusMeters: config.radiusMeters, placeTypes: activeTypes, language: config.language };
+  // Finding the location takes a few seconds, so start with the list saved for the last spot, if there is one.
+  const [startPosition] = useState(() => {
+    dropOldSearches();
+    return savedFallback && findSavedSearch(savedFallback, searchOptions) ? savedFallback : null;
+  });
+  const startingFromSaved = !position && geoLoading && !!startPosition;
+  const latestPosition: LatLon | null =
+    position ?? (geoLoading ? startPosition : geoError ? (savedFallback ?? FALLBACK_CENTER) : null);
+  // A new position can bring a new list: not while the wheel turns or the winner is showing.
+  const [effectivePosition, setEffectivePosition] = useState(latestPosition);
+  if (
+    latestPosition &&
+    !spinning &&
+    !showResult &&
+    (latestPosition.lat !== effectivePosition?.lat || latestPosition.lon !== effectivePosition?.lon)
+  ) {
+    setEffectivePosition(latestPosition);
+  }
   const usingSavedFallback = !position && !geoLoading && !!geoError && !!savedFallback;
   const usingDemoFallback = !position && !geoLoading && !!geoError && !savedFallback;
 
@@ -92,10 +116,33 @@ function App() {
     if (!effectivePosition) return;
     let cancelled = false;
 
+    // A new list of nearby places doesn't concern someone who is spinning their favorites.
+    const startOver = () => {
+      setSelectedCuisines(new Set());
+      if (modeRef.current === 'favorites') return;
+      setExcludedIds(new Set());
+      setWinner(null);
+      setShowResult(false);
+    };
+    const saved = forceSearch.current ? null : findSavedSearch(effectivePosition, searchOptions);
+    forceSearch.current = false;
+    if (saved) {
+      setRestaurants(mergeFoodCourtStalls(saved.restaurants));
+      setUsingMockData(false);
+      setSource(saved.source);
+      setSavedAt(saved.savedAt);
+      setFetchErrorDetail(null);
+      setFetchStatus('success');
+      startOver();
+      return;
+    }
+
     setFetchStatus('loading');
+    setSavedAt(null);
 
     fetchNearbyPlaces(effectivePosition, config.radiusMeters, activeTypes, config.language)
       .then(({ restaurants: list, source }) => {
+        saveSearch(effectivePosition, searchOptions, { restaurants: list, source });
         if (cancelled) return;
         const merged = mergeFoodCourtStalls(list);
         setRestaurants(merged);
@@ -104,9 +151,7 @@ function App() {
         setSource(source);
         setFetchErrorDetail(null);
         setFetchStatus(list.length === 0 ? 'empty' : 'success');
-        setExcludedIds(new Set());
-        setSelectedCuisines(new Set());
-        setWinner(null);
+        startOver();
       })
       .catch((err) => {
         if (cancelled) return;
@@ -115,9 +160,7 @@ function App() {
         setSource(null);
         setFetchErrorDetail(err instanceof Error ? err.message : String(err));
         setFetchStatus('success');
-        setExcludedIds(new Set());
-        setSelectedCuisines(new Set());
-        setWinner(null);
+        startOver();
       });
 
     return () => {
@@ -141,7 +184,7 @@ function App() {
     return favorites.map((f) => favoriteToRestaurant(f, from));
   }, [favorites, fromLat, fromLon]);
 
-  const nearbyPool = useMemo(() => {
+  const nearbyAll = useMemo(() => {
     let list = restaurants.filter((r) => !excludedIds.has(r.id) && !blacklist.has(r.id));
     if (selectedCuisines.size > 0) {
       list = list.filter((r) => r.cuisine && selectedCuisines.has(r.cuisine));
@@ -157,8 +200,12 @@ function App() {
     const added = favoritePlaces.filter(
       (r) => r.isCustom && r.distanceMeters <= config.radiusMeters && !excludedIds.has(r.id),
     );
-    return [...added, ...sorted].slice(0, Math.max(config.maxWheelItems, added.length));
-  }, [restaurants, favoritePlaces, config.radiusMeters, excludedIds, selectedCuisines, config.maxWheelItems, config.sortMode, blacklist]);
+    return { places: [...added, ...sorted], added: added.length };
+  }, [restaurants, favoritePlaces, config.radiusMeters, excludedIds, selectedCuisines, config.sortMode, blacklist]);
+  const nearbyPool = useMemo(
+    () => nearbyAll.places.slice(0, Math.max(config.maxWheelItems, nearbyAll.added)),
+    [nearbyAll, config.maxWheelItems],
+  );
 
   const favoritesPool = useMemo(
     () => favoritePlaces.filter((r) => !excludedIds.has(r.id)),
@@ -171,7 +218,15 @@ function App() {
     [restaurants, blacklist],
   );
 
+  /** Looks up where the user is and searches again, instead of using a saved list. */
+  async function handleRefresh() {
+    await requestLocation();
+    forceSearch.current = true;
+    setRefreshToken((n) => n + 1);
+  }
+
   function handleRespinExcluding() {
+    setShowResult(false);
     // Once everything has been skipped, start over with the full wheel.
     if (winner) setExcludedIds((prev) => (pool.length > 1 ? new Set(prev).add(winner.id) : new Set()));
     setWinner(null);
@@ -179,6 +234,7 @@ function App() {
 
   function handleModeChange(next: WheelMode) {
     setMode(next);
+    modeRef.current = next;
     setWinner(null);
     setExcludedIds(new Set());
   }
@@ -187,7 +243,10 @@ function App() {
     // Un-starring a place the user typed in deletes it, so check first.
     if (r.isCustom && favoriteIds.has(r.id) && !window.confirm(t.confirmDelete(r.name))) return;
     toggleFavorite(r);
-    if (winner?.id === r.id && (r.isCustom || mode === 'favorites')) setWinner(null);
+    if (winner?.id === r.id && (r.isCustom || mode === 'favorites')) {
+      setShowResult(false);
+      setWinner(null);
+    }
   }
 
   function handleAddPlace(place: NewPlace) {
@@ -198,6 +257,7 @@ function App() {
   }
 
   function handleRespinFresh() {
+    setShowResult(false);
     setWinner(null);
   }
 
@@ -213,7 +273,8 @@ function App() {
 
       <p className="tagline">
         {t.tagline(config.radiusMeters, config.groupSize, config.budgetPerPerson)}{' '}
-        <button className="link-button" onClick={() => setRefreshToken((t) => t + 1)}>
+        {savedAt != null && t.savedList(new Date(savedAt).toLocaleDateString(LANGUAGE_TAGS[config.language], { month: 'short', day: 'numeric' }))}{' '}
+        <button className="link-button" disabled={spinning || geoLoading || fetchStatus === 'loading'} onClick={handleRefresh}>
           {t.refreshList}
         </button>
       </p>
@@ -223,7 +284,9 @@ function App() {
         <p className="address-line">📍 {t.lastKnown} {lastLocation.address}</p>
       )}
 
-      {geoLoading && <p className="banner">📍 {t.findingLocation}</p>}
+      {startingFromSaved && lastLocation?.address && <p className="address-line">📍 {lastLocation.address}</p>}
+
+      {geoLoading && !startingFromSaved && <p className="banner">📍 {t.findingLocation}</p>}
       {!geoLoading && geoError && (
         <p className="banner banner-warn">
           ⚠️ {t.geo[geoError]}{' '}
@@ -265,10 +328,20 @@ function App() {
 
       <WheelSource mode={mode} favoriteCount={favorites.length} disabled={spinning} onChange={handleModeChange} />
 
+      {mode === 'nearby' && nearbyAll.places.length > 0 && (
+        <WheelSize
+          value={nearbyPool.length}
+          available={nearbyAll.places.length}
+          disabled={spinning}
+          onChange={(maxWheelItems) => updateConfig({ ...config, maxWheelItems })}
+        />
+      )}
+
       <main className="content">
         <RouletteWheel
           items={pool}
           spinning={spinning}
+          disabled={mode === 'nearby' && fetchStatus === 'loading'}
           onSpinStart={() => {
             if (isNativeApp) Haptics.impact({ style: ImpactStyle.Medium }).catch(() => {});
             setSpinning(true);
@@ -278,6 +351,7 @@ function App() {
             if (isNativeApp) Haptics.notification({ type: NotificationType.Success }).catch(() => {});
             setSpinning(false);
             setWinner(w);
+            setShowResult(true);
           }}
         />
         <div className="wheel-list">
@@ -309,7 +383,7 @@ function App() {
 
       {mode === 'nearby' && <NotIncludedList items={notIncluded} onInclude={toggleBlacklist} />}
 
-      {winner && (
+      {winner && showResult && (
         <ResultCard
           winner={winner}
           config={config}
@@ -317,6 +391,7 @@ function App() {
           onToggleFavorite={() => handleToggleFavorite(winner)}
           onRespinExcluding={handleRespinExcluding}
           onRespinFresh={handleRespinFresh}
+          onClose={() => setShowResult(false)}
         />
       )}
 

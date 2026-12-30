@@ -28,34 +28,36 @@ async function nativeLocation(): Promise<GeolocationState> {
 export function useGeolocation() {
   const [state, setState] = useState<GeolocationState>({ position: null, error: null, loading: true });
 
-  const requestLocation = useCallback(() => {
+  /** Resolves once the answer is in, whether or not it's a position. */
+  const requestLocation = useCallback((): Promise<void> => {
     if (isNativeApp) {
       setState((prev) => ({ ...prev, loading: true, error: null }));
-      nativeLocation().then(setState);
-      return;
+      return nativeLocation().then(setState);
     }
 
     if (!('geolocation' in navigator)) {
       setState({ position: null, error: 'unsupported', loading: false });
-      return;
+      return Promise.resolve();
     }
 
     setState((prev) => ({ ...prev, loading: true, error: null }));
-    navigator.geolocation.getCurrentPosition(
+    return new Promise((resolve) => navigator.geolocation.getCurrentPosition(
       (pos) => {
         setState({
           position: { lat: pos.coords.latitude, lon: pos.coords.longitude },
           error: null,
           loading: false,
         });
+        resolve();
       },
       (err) => {
         const error: GeoErrorCode =
           err.code === err.PERMISSION_DENIED ? 'denied' : err.code === err.TIMEOUT ? 'timeout' : 'unavailable';
         setState({ position: null, error, loading: false });
+        resolve();
       },
       OPTIONS,
-    );
+    ));
   }, []);
 
   useEffect(() => {

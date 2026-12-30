@@ -26,7 +26,9 @@ export function useConfig() {
   const updateConfig = (next: RouletteConfig) => {
     setConfig(next);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      // Only a language that differs from the phone's is a choice; otherwise keep following the phone.
+      const language = next.language === detectLanguage() ? undefined : next.language;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, language }));
     } catch {
       // localStorage unavailable (private mode, quota) - config still works for this session
     }
