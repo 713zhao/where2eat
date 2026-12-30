@@ -3,17 +3,18 @@ import type { Restaurant } from '../types';
 import './NotIncludedList.css';
 
 interface NotIncludedListProps {
+  title: string;
   items: Restaurant[];
   onInclude: (id: string) => void;
 }
 
-export function NotIncludedList({ items, onInclude }: NotIncludedListProps) {
+export function NotIncludedList({ title, items, onInclude }: NotIncludedListProps) {
   const t = useT();
   if (items.length === 0) return null;
 
   return (
     <details className="not-included">
-      <summary>{t.notIncluded(items.length)}</summary>
+      <summary>{title}</summary>
       <ul className="not-included-list">
         {items.map((item) => (
           <li key={item.id} className="not-included-item">

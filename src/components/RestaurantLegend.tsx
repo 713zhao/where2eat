@@ -12,10 +12,12 @@ interface RestaurantLegendProps {
   onToggleFavorite: (item: Restaurant) => void;
   /** Left out when showing favorites: there, the star is what removes a place. */
   onExclude?: (id: string) => void;
+  /** While the group is vetoing: the only thing to do with a place is take it off. */
+  onVeto?: (id: string) => void;
   emptyText: string;
 }
 
-export function RestaurantLegend({ items, winnerId, favoriteIds, onToggleFavorite, onExclude, emptyText }: RestaurantLegendProps) {
+export function RestaurantLegend({ items, winnerId, favoriteIds, onToggleFavorite, onExclude, onVeto, emptyText }: RestaurantLegendProps) {
   const t = useT();
   if (items.length === 0) {
     return <p className="legend-empty">{emptyText}</p>;
@@ -31,7 +33,12 @@ export function RestaurantLegend({ items, winnerId, favoriteIds, onToggleFavorit
           <span className="legend-name">{placeName(item, t)}</span>
           {item.rating != null && <span className="legend-rating">⭐ {item.rating}</span>}
           <span className="legend-distance">{item.isCustom ? t.addedByYou : distanceLabel(item)}</span>
-          {!item.isMock && (
+          {onVeto && (
+            <button type="button" className="legend-veto" onClick={() => onVeto(item.id)} aria-label={t.vetoNamed(placeName(item, t))}>
+              {t.veto}
+            </button>
+          )}
+          {!onVeto && !item.isMock && (
             <button
               type="button"
               className="legend-star"
@@ -42,7 +49,7 @@ export function RestaurantLegend({ items, winnerId, favoriteIds, onToggleFavorit
               {favoriteIds.has(item.id) ? '★' : '☆'}
             </button>
           )}
-          {onExclude && !item.isCustom && (
+          {!onVeto && onExclude && !item.isCustom && (
             <button
               type="button"
               className="legend-exclude-btn"

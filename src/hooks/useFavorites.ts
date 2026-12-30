@@ -123,6 +123,11 @@ export function useFavorites() {
     [update],
   );
 
+  const addAll = useCallback(
+    (places: Favorite[]) => update((list) => [...list, ...places.filter((p) => !list.some((f) => f.id === p.id))]),
+    [update],
+  );
+
   /** Refreshes saved details from a new search, so favorites near you stay up to date. */
   const refreshFrom = useCallback(
     (found: Restaurant[]) =>
@@ -137,5 +142,5 @@ export function useFavorites() {
     [update],
   );
 
-  return { favorites, toggleFavorite, addPlace, refreshFrom };
+  return { favorites, toggleFavorite, addPlace, addAll, refreshFrom };
 }

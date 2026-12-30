@@ -26,7 +26,7 @@ await step('places: asks Google once, for the right types, area and language', a
   return r.s === 200 && r.d.places[0].id === 'a' && sent.length === 1 && b.includedTypes.join() === 'restaurant,bar' && b.languageCode === 'zh-CN' && b.locationRestriction.circle.radius === 800
 })
 // More fields can move every search into a dearer Google price group. Change this only on purpose.
-ok('places: the paid field list has not grown', sent[0]?.headers['X-Goog-FieldMask'] === 'places.id,places.displayName,places.location,places.rating,places.formattedAddress,places.primaryType', sent[0]?.headers['X-Goog-FieldMask'])
+ok('places: the paid field list has not grown', sent[0]?.headers['X-Goog-FieldMask'] === 'places.id,places.displayName,places.location,places.rating,places.formattedAddress,places.primaryType,places.regularOpeningHours', sent[0]?.headers['X-Goog-FieldMask'])
 await step('places: huge radius is capped, odd language dropped', async () => { await call(places, { ...good, radiusMeters: 9e9, languageCode: '"; x' }); const b = JSON.parse(sent[0].body); return b.locationRestriction.circle.radius === 50000 && !('languageCode' in b) })
 answer = () => new Response('quota exceeded', { status: 429 })
 await step('places: Google refusing (trial over, limit reached) is an error the app can fall back from', async () => (await call(places, good)).s === 502)

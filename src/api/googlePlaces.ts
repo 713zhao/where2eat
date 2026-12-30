@@ -1,6 +1,7 @@
 import { LANGUAGE_TAGS } from '../i18n';
 import { MAX_RADIUS_METERS, PLACE_TYPES, type Language, type LatLon, type PlaceType, type Restaurant } from '../types';
 import { haversineMeters } from '../utils/geo';
+import { hoursFromGoogle, type GooglePeriod } from '../utils/hours';
 import { backendError, postToBackend } from './backend';
 
 const ENDPOINT = '/api/places';
@@ -16,11 +17,14 @@ interface GooglePlace {
   rating?: number;
   formattedAddress?: string;
   primaryType?: string;
+  regularOpeningHours?: { periods?: GooglePeriod[] };
 }
 
 interface GooglePlacesResponse {
   places?: GooglePlace[];
 }
+
+const VENUE = /hotel|hostel|motel|resort|lodging|(^|_)inn$|guest_house|bed_and_breakfast|shopping_mall|department_store|museum|tourist_attraction|casino|convention_center|event_venue|movie_theater|amusement|supermarket|convenience_store|gas_station|airport/;
 
 /** Google's own, finer type -> our PlaceType, or undefined for something else (a hotel with a restaurant). */
 function typeFrom(primaryType = ''): PlaceType | undefined {
@@ -116,6 +120,8 @@ export async function fetchNearbyRestaurantsFromGoogle(
         address: place.formattedAddress,
         rating: place.rating,
         googlePlaceId: place.id,
+        isVenue: VENUE.test(place.primaryType ?? '') || undefined,
+        hours: hoursFromGoogle(place.regularOpeningHours?.periods),
       };
     })
     .filter((r): r is Restaurant => r !== null);

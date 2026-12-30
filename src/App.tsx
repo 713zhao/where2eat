@@ -1,3 +1,4 @@
+import { App as NativeApp } from '@capacitor/app';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { reverseGeocode } from './api/nominatim';
@@ -7,12 +8,15 @@ import { dropOldSearches, findSavedSearch, saveSearch } from './api/placesCache'
 import { AddPlaceModal } from './components/AddPlaceModal';
 import { ConfigModal } from './components/ConfigModal';
 import { Credits } from './components/Credits';
+import { GroupVeto } from './components/GroupVeto';
 import { MapBoundary } from './components/MapBoundary';
 import { PlacesMap } from './components/PlacesMap';
 import { NotIncludedList } from './components/NotIncludedList';
+import { ReceivedListModal } from './components/ReceivedListModal';
 import { ResultCard } from './components/ResultCard';
 import { RestaurantLegend } from './components/RestaurantLegend';
 import { RouletteWheel } from './components/RouletteWheel';
+import { ShareListModal } from './components/ShareListModal';
 import { WheelSource, type WheelMode } from './components/WheelSource';
 import { WheelSize } from './components/WheelSize';
 import { useBlacklist } from './hooks/useBlacklist';
@@ -20,11 +24,14 @@ import { useConfig } from './hooks/useConfig';
 import { useFavorites, type NewPlace } from './hooks/useFavorites';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useLastLocation } from './hooks/useLastLocation';
+import { useRecentWinners } from './hooks/useRecentWinners';
 import { I18nProvider, LANGUAGE_TAGS, TRANSLATIONS } from './i18n';
 import type { LatLon, PlaceType, Restaurant, RouletteConfig } from './types';
 import { favoriteToRestaurant } from './utils/favorites';
 import { mergeFoodCourtStalls } from './utils/foodCourtMerge';
+import { isOpenAt } from './utils/hours';
 import { generateMockRestaurants } from './utils/mockData';
+import { readListLink } from './utils/sharedList';
 import './App.css';
 
 // Times Square, NYC - used only if the browser can't provide a location, so the app stays usable.
@@ -38,6 +45,13 @@ function mixRank(id: string): number {
   return h >>> 0;
 }
 
+/** Leaves out recent winners, unless that would leave nothing to choose between. */
+function skipRecent(list: Restaurant[], recentKey: string): { left: Restaurant[]; skipped: Restaurant[] } {
+  const recent = new Set(recentKey.split(','));
+  const left = list.filter((r) => !recent.has(r.id));
+  return left.length < 2 ? { left: list, skipped: [] } : { left, skipped: list.filter((r) => recent.has(r.id)) };
+}
+
 function activeTypesFrom(config: ReturnType<typeof useConfig>['config']): PlaceType[] {
   return Object.entries(config.placeTypes)
     .filter(([, enabled]) => enabled)
@@ -49,7 +63,8 @@ function App() {
   const { position, error: geoError, loading: geoLoading, requestLocation } = useGeolocation();
   const { lastLocation, saveLastLocation } = useLastLocation();
   const { blacklist, toggleBlacklist } = useBlacklist();
-  const { favorites, toggleFavorite, addPlace, refreshFrom } = useFavorites();
+  const { favorites, toggleFavorite, addPlace, addAll, refreshFrom } = useFavorites();
+  const { recordWinner, forgetWinner, pickedWithin } = useRecentWinners();
   const [mode, setMode] = useState<WheelMode>('nearby');
   const modeRef = useRef(mode);
   const [showAddPlace, setShowAddPlace] = useState(false);
@@ -72,6 +87,41 @@ function App() {
   const [showResult, setShowResult] = useState(false);
   const [spinning, setSpinning] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
+  const [vetoTurn, setVetoTurn] = useState<number | null>(null);
+  const [vetoedIds, setVetoedIds] = useState<Set<string>>(new Set());
+  const listRef = useRef<HTMLDivElement>(null);
+  const [showShareList, setShowShareList] = useState(false);
+  const [received, setReceived] = useState(() => readListLink(window.location.hash));
+  // While something is being decided, the places on the wheel must stay as they are.
+  const busy = spinning || showResult || vetoTurn !== null;
+  const [now, setNow] = useState(() => Date.now());
+
+  // Places open and close, and recent winners come back, while the app stays open.
+  useEffect(() => {
+    if (busy) return;
+    const update = () => setNow(Date.now());
+    const timer = setInterval(update, 60_000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [busy]);
+
+  // A shared list arrives as a link: in the address bar on the website, from iOS in the app.
+  useEffect(() => {
+    const open = (url: string) => {
+      const list = readListLink(url);
+      if (list) setReceived(list);
+    };
+    if (isNativeApp) {
+      const listener = NativeApp.addListener('appUrlOpen', ({ url }) => open(url));
+      return () => void listener.then((l) => l.remove());
+    }
+    const onHash = () => open(window.location.hash);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   const t = TRANSLATIONS[config.language];
 
@@ -80,14 +130,6 @@ function App() {
   }, [config.language]);
 
   const activeTypes = useMemo(() => activeTypesFrom(config), [config]);
-  // The settings only choose from what was found, so changing them shows at once and costs nothing.
-  const restaurants = useMemo(
-    () =>
-      mergeFoodCourtStalls(
-        found.filter((r) => r.distanceMeters <= config.radiusMeters && (activeTypes as string[]).includes(r.amenity)),
-      ),
-    [found, config.radiusMeters, activeTypes],
-  );
 
   const savedFallback: LatLon | null = lastLocation ? { lat: lastLocation.lat, lon: lastLocation.lon } : null;
   // Finding the location takes a few seconds, so start with the list saved for the last spot, if there is one.
@@ -102,14 +144,32 @@ function App() {
   const [effectivePosition, setEffectivePosition] = useState(latestPosition);
   if (
     latestPosition &&
-    !spinning &&
-    !showResult &&
+    !busy &&
     (latestPosition.lat !== effectivePosition?.lat || latestPosition.lon !== effectivePosition?.lon)
   ) {
     setEffectivePosition(latestPosition);
   }
   const usingSavedFallback = !position && !geoLoading && !!geoError && !!savedFallback;
   const usingDemoFallback = !position && !geoLoading && !!geoError && !savedFallback;
+
+  // The phone's clock says nothing about places at the demo location.
+  const onlyOpen = config.openNow && !usingDemoFallback;
+  // The settings only choose from what was found, so changing them shows at once and costs nothing.
+  const restaurants = useMemo(
+    () =>
+      mergeFoodCourtStalls(
+        found.filter(
+          (r) =>
+            r.distanceMeters <= config.radiusMeters &&
+            (activeTypes as string[]).includes(r.amenity) &&
+            !(config.hideVenues && r.isVenue) &&
+            !(onlyOpen && isOpenAt(r.hours, now) === false),
+        ),
+      ),
+    [found, config.radiusMeters, activeTypes, config.hideVenues, onlyOpen, now],
+  );
+  const recentIds = pickedWithin(config.skipRecentDays, now);
+  const recentKey = [...recentIds].join();
 
   useEffect(() => {
     if (!position) return;
@@ -127,6 +187,14 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position?.lat, position?.lon, config.language]);
 
+  /** Back to the full wheel: nothing skipped, vetoed or won. */
+  function resetWheel() {
+    setExcludedIds(new Set());
+    setVetoedIds(new Set());
+    setVetoTurn(null);
+    setWinner(null);
+  }
+
   useEffect(() => {
     if (!effectivePosition) return;
     let cancelled = false;
@@ -135,8 +203,7 @@ function App() {
     const startOver = () => {
       setSelectedCuisines(new Set());
       if (modeRef.current === 'favorites') return;
-      setExcludedIds(new Set());
-      setWinner(null);
+      resetWheel();
       setShowResult(false);
     };
     const saved = forceSearch.current ? null : findSavedSearch(effectivePosition, config.language);
@@ -195,11 +262,12 @@ function App() {
   const fromLon = usingDemoFallback ? undefined : effectivePosition?.lon;
   const favoritePlaces = useMemo(() => {
     const from = fromLat != null && fromLon != null ? { lat: fromLat, lon: fromLon } : null;
-    return favorites.map((f) => favoriteToRestaurant(f, from));
-  }, [favorites, fromLat, fromLon]);
+    const hours = new Map(found.map((r) => [r.id, r.hours]));
+    return favorites.map((f) => ({ ...favoriteToRestaurant(f, from), hours: hours.get(f.id) }));
+  }, [favorites, fromLat, fromLon, found]);
 
   const nearbyAll = useMemo(() => {
-    let list = restaurants.filter((r) => !excludedIds.has(r.id) && !blacklist.has(r.id));
+    let list = restaurants.filter((r) => !blacklist.has(r.id));
     if (selectedCuisines.size > 0) {
       list = list.filter((r) => r.cuisine && selectedCuisines.has(r.cuisine));
     }
@@ -212,11 +280,11 @@ function App() {
       return a.distanceMeters - b.distanceMeters;
     });
     // Places the user added near here always make it onto the wheel.
-    const added = favoritePlaces.filter(
-      (r) => r.isCustom && r.distanceMeters <= config.radiusMeters && !excludedIds.has(r.id),
-    );
-    return { places: [...added, ...sorted], added: added.length };
-  }, [restaurants, favoritePlaces, config.radiusMeters, excludedIds, selectedCuisines, config.sortMode, blacklist]);
+    const added = favoritePlaces.filter((r) => r.isCustom && r.distanceMeters <= config.radiusMeters);
+    const { left, skipped } = skipRecent([...added, ...sorted], recentKey);
+    const places = left.filter((r) => !excludedIds.has(r.id));
+    return { places, skipped, added: places.filter((r) => r.isCustom).length };
+  }, [restaurants, favoritePlaces, config.radiusMeters, excludedIds, selectedCuisines, config.sortMode, blacklist, recentKey]);
   const nearbyPool = useMemo(
     () => {
       const chosen = nearbyAll.places.slice(0, Math.max(config.maxWheelItems, nearbyAll.added));
@@ -227,11 +295,17 @@ function App() {
     [nearbyAll, config.maxWheelItems, config.sortMode],
   );
 
-  const favoritesPool = useMemo(
-    () => favoritePlaces.filter((r) => !excludedIds.has(r.id)),
-    [favoritePlaces, excludedIds],
-  );
-  const pool = mode === 'favorites' ? favoritesPool : nearbyPool;
+  const favoritesAll = useMemo(() => {
+    const open = onlyOpen ? favoritePlaces.filter((r) => isOpenAt(r.hours, now) !== false) : favoritePlaces;
+    const { left, skipped } = skipRecent(open, recentKey);
+    return { places: left.filter((r) => !excludedIds.has(r.id)), skipped };
+  }, [favoritePlaces, excludedIds, onlyOpen, now, recentKey]);
+  const candidates = mode === 'favorites' ? favoritesAll.places : nearbyPool;
+  const skipped = mode === 'favorites' ? favoritesAll.skipped : nearbyAll.skipped;
+  // Vetoed places leave a smaller wheel: nothing takes their spot, or the group would have to start over.
+  const pool = useMemo(() => candidates.filter((r) => !vetoedIds.has(r.id)), [candidates, vetoedIds]);
+  // Everyone gets a turn, and there's still something to spin for.
+  const vetoNeeds = config.groupSize + 2;
 
   const notIncluded = useMemo(
     () => restaurants.filter((r) => blacklist.has(r.id)),
@@ -247,23 +321,47 @@ function App() {
 
   function handleSaveConfig(next: RouletteConfig) {
     updateConfig(next);
-    if (mode === 'favorites') return;
-    setExcludedIds(new Set());
-    setWinner(null);
+    resetWheel();
+  }
+
+  function startVeto() {
+    resetWheel();
+    setVetoTurn(1);
+    listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  /** One person's turn is over; `id` is what they took off, if anything. */
+  function nextVeto(id?: string) {
+    if (id) setVetoedIds((prev) => new Set(prev).add(id));
+    if (vetoTurn !== null && vetoTurn < config.groupSize) setVetoTurn(vetoTurn + 1);
+    else endVeto();
+  }
+
+  function endVeto() {
+    setVetoTurn(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function closeReceived() {
+    setReceived(null);
+    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }
 
   function handleRespinExcluding() {
     setShowResult(false);
     // Once everything has been skipped, start over with the full wheel.
-    if (winner) setExcludedIds((prev) => (pool.length > 1 ? new Set(prev).add(winner.id) : new Set()));
+    if (winner) {
+      forgetWinner(winner.id); // nobody is going there
+      setExcludedIds((prev) => (pool.length > 1 ? new Set(prev).add(winner.id) : new Set()));
+      if (pool.length <= 1) setVetoedIds(new Set());
+    }
     setWinner(null);
   }
 
   function handleModeChange(next: WheelMode) {
     setMode(next);
     modeRef.current = next;
-    setWinner(null);
-    setExcludedIds(new Set());
+    resetWheel();
   }
 
   function handleToggleFavorite(r: Restaurant) {
@@ -293,7 +391,7 @@ function App() {
     <div className="app-shell">
       <header className="app-header">
         <h1>🎡 NomSpin</h1>
-        <button className="icon-button" disabled={spinning} onClick={() => setShowConfig(true)} aria-label={t.settings}>
+        <button className="icon-button" disabled={spinning || vetoTurn !== null} onClick={() => setShowConfig(true)} aria-label={t.settings}>
           ⚙️
         </button>
       </header>
@@ -302,7 +400,7 @@ function App() {
         {t.tagline(config.radiusMeters, config.groupSize, config.budgetPerPerson)}{' '}
         {mode === 'nearby' && fetchStatus === 'success' && nearbyAll.places.length > 0 && t.placesFound(nearbyAll.places.length)}{' '}
         {savedAt != null && t.savedList(new Date(savedAt).toLocaleDateString(LANGUAGE_TAGS[config.language], { month: 'short', day: 'numeric' }))}{' '}
-        <button className="link-button" disabled={spinning || geoLoading || fetchStatus === 'loading'} onClick={handleRefresh}>
+        <button className="link-button" disabled={spinning || vetoTurn !== null || geoLoading || fetchStatus === 'loading'} onClick={handleRefresh}>
           {t.refreshList}
         </button>
       </p>
@@ -354,22 +452,32 @@ function App() {
         </p>
       )}
 
-      <WheelSource mode={mode} favoriteCount={favorites.length} disabled={spinning} onChange={handleModeChange} />
+      <WheelSource mode={mode} favoriteCount={favorites.length} disabled={spinning || vetoTurn !== null} onChange={handleModeChange} />
 
       {mode === 'nearby' && nearbyAll.places.length > 0 && (
         <WheelSize
           value={nearbyPool.length}
           available={nearbyAll.places.length}
-          disabled={spinning}
+          disabled={spinning || vetoTurn !== null}
           onChange={(maxWheelItems) => updateConfig({ ...config, maxWheelItems })}
         />
+      )}
+
+      {config.groupSize > 1 && candidates.length > 0 && (
+        <button
+          className="veto-button"
+          disabled={spinning || vetoTurn !== null || candidates.length < vetoNeeds || (mode === 'nearby' && fetchStatus === 'loading')}
+          onClick={startVeto}
+        >
+          {candidates.length < vetoNeeds ? t.vetoNeeds(vetoNeeds) : t.groupVeto}
+        </button>
       )}
 
       <main className="content">
         <RouletteWheel
           items={pool}
           spinning={spinning}
-          disabled={mode === 'nearby' && fetchStatus === 'loading'}
+          disabled={vetoTurn !== null || (mode === 'nearby' && fetchStatus === 'loading')}
           onSpinStart={() => {
             if (isNativeApp) Haptics.impact({ style: ImpactStyle.Medium }).catch(() => {});
             setSpinning(true);
@@ -379,21 +487,36 @@ function App() {
             if (isNativeApp) Haptics.notification({ type: NotificationType.Success }).catch(() => {});
             setSpinning(false);
             setWinner(w);
+            recordWinner(w);
             setShowResult(true);
           }}
         />
-        <div className="wheel-list">
+        <div className="wheel-list" ref={listRef}>
+          <GroupVeto
+            turn={vetoTurn}
+            people={config.groupSize}
+            vetoed={vetoedIds.size}
+            onPass={() => nextVeto()}
+            onStop={endVeto}
+            onUndo={() => setVetoedIds(new Set())}
+          />
           <RestaurantLegend
             items={pool}
             winnerId={winner?.id}
             favoriteIds={favoriteIds}
             onToggleFavorite={handleToggleFavorite}
             onExclude={mode === 'nearby' ? toggleBlacklist : undefined}
+            onVeto={vetoTurn !== null ? nextVeto : undefined}
             emptyText={mode === 'favorites' ? t.favoritesEmpty : t.legendEmpty}
           />
-          <button className="add-place-button" disabled={spinning} onClick={() => setShowAddPlace(true)}>
+          <button className="add-place-button" disabled={spinning || vetoTurn !== null} onClick={() => setShowAddPlace(true)}>
             + {t.addPlace}
           </button>
+          {mode === 'favorites' && favorites.length > 0 && (
+            <button className="add-place-button" disabled={spinning || vetoTurn !== null} onClick={() => setShowShareList(true)}>
+              {t.shareList}
+            </button>
+          )}
         </div>
       </main>
 
@@ -409,7 +532,9 @@ function App() {
         </MapBoundary>
       )}
 
-      {mode === 'nearby' && <NotIncludedList items={notIncluded} onInclude={toggleBlacklist} />}
+      <NotIncludedList title={t.skipped(skipped.length)} items={skipped} onInclude={forgetWinner} />
+
+      {mode === 'nearby' && <NotIncludedList title={t.notIncluded(notIncluded.length)} items={notIncluded} onInclude={toggleBlacklist} />}
 
       {winner && showResult && (
         <ResultCard
@@ -427,6 +552,22 @@ function App() {
 
       {showAddPlace && (
         <AddPlaceModal position={position} onAdd={handleAddPlace} onClose={() => setShowAddPlace(false)} />
+      )}
+
+      {showShareList && <ShareListModal favorites={favorites} onClose={() => setShowShareList(false)} />}
+
+      {received && (
+        <ReceivedListModal
+          list={received}
+          favoriteIds={favoriteIds}
+          onAdd={() => {
+            addAll(received.places);
+            closeReceived();
+            setShowResult(false);
+            handleModeChange('favorites');
+          }}
+          onClose={closeReceived}
+        />
       )}
 
       {showConfig && (

@@ -95,3 +95,16 @@
 .legend-star[aria-pressed='true'] {
   color: #d97706;
 }
+
+.legend-veto {
+  flex-shrink: 0;
+  min-height: 44px;
+  margin: -0.4rem -0.2rem;
+  padding: 0 0.8rem;
+  border: none;
+  border-radius: 0.5rem;
+  background: #ef4444;
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+}

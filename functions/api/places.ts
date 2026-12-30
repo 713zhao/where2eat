@@ -82,8 +82,9 @@ export const onRequestPost = async (context: any): Promise<Response> => {
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': apiKey,
+        // Opening hours are in the same price group as ratings (Enterprise), so they cost nothing extra.
         'X-Goog-FieldMask':
-          'places.id,places.displayName,places.location,places.rating,places.formattedAddress,places.primaryType',
+          'places.id,places.displayName,places.location,places.rating,places.formattedAddress,places.primaryType,places.regularOpeningHours',
       },
       body: JSON.stringify({
         includedTypes,

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { LANGUAGE_LABELS, TRANSLATIONS } from '../i18n';
 import { MAX_RADIUS_METERS, PLACE_TYPES, type Language, type PlaceType, type RouletteConfig, type SortMode } from '../types';
 import './ConfigModal.css';
+import './Favorites.css';
 
 interface ConfigModalProps {
   config: RouletteConfig;
@@ -114,6 +115,35 @@ export function ConfigModal({
                 onClick={() => togglePlaceType(key)}
               >
                 {t.placeTypeLabels[key]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="field">
+          <span>{t.leaveOut}</span>
+          <label className="check-row">
+            <input type="checkbox" checked={draft.openNow} onChange={(e) => setDraft({ ...draft, openNow: e.target.checked })} />
+            <span>{t.openNow}</span>
+          </label>
+          <label className="check-row">
+            <input type="checkbox" checked={draft.hideVenues} onChange={(e) => setDraft({ ...draft, hideVenues: e.target.checked })} />
+            <span>{t.hideVenues}</span>
+          </label>
+        </fieldset>
+        <p className="field-hint">{t.openNowHint}</p>
+
+        <fieldset className="field">
+          <span>{t.skipRecent}</span>
+          <div className="chip-row">
+            {[0, 3, 7].map((days) => (
+              <button
+                key={days}
+                type="button"
+                className={draft.skipRecentDays === days ? 'chip chip-active' : 'chip'}
+                onClick={() => setDraft({ ...draft, skipRecentDays: days })}
+              >
+                {t.skipDays(days)}
               </button>
             ))}
           </div>

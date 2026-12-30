@@ -59,10 +59,10 @@ final class T: XCTestCase {
     let settings = a.buttons["Settings"].firstMatch
     check("header is clear of the status bar", settings.exists && settings.frame.minY > 50)
     check("Google map with pins is in the app", find(a.buttons, "1. ").waitForExistence(timeout: 15))
-    let first = stars.element(boundBy: 0).label
     let n = stars.count
     check("fewer places with the − button at the top", tap("Fewer places")); sleep(1)
     check("the wheel has one place less", stars.count == n - 1)
+    let first = stars.element(boundBy: 0).label // after −, which may take any place off
     stars.element(boundBy: 0).tap(); stars.element(boundBy: 1).tap()
     check("star saves favorites", find(buttons, "Favorites (2)").waitForExistence(timeout: 5))
 
@@ -80,16 +80,30 @@ final class T: XCTestCase {
     let map = find(a.links, "Open in Google Maps")
     check("winner pops up fully on screen", map.exists && map.isHittable && a.buttons["Close"].firstMatch.isHittable)
     check("winner can open Google Maps", find(a.links, "Open in Google Maps").exists)
-    check("share opens with the picture", tap("Share") && find(a.buttons, "Send picture").waitForExistence(timeout: 8)); sleep(1); shot("6-share")
+    check("share opens with the picture", { let b = a.buttons["📤 Share"].firstMatch; guard b.waitForExistence(timeout: 5) else { return false }; b.tap(); return true }() && find(a.buttons, "Send picture").waitForExistence(timeout: 8)); sleep(1); shot("6-share")
     check("picture opens the iPhone share sheet", tap("Send picture") && sheet()); sleep(1); shot("7-sheet")
     closeShareSheet(); _ = a.otherElements["ActivityListView"].waitForNonExistence(timeout: 6)
     check("text opens the iPhone share sheet", tap("Send as text") && sheet())
     closeShareSheet()
 
     launch()
+    check("group veto starts", tap("Group veto") && text("Person 1 of 4", 5)); sleep(1); shot("10-veto")
+    check("a veto takes a place off and passes the turn on", tap("Veto ") && text("Person 2 of 4", 5))
+    check("veto can be stopped", tap("Stop") && text("1 vetoed", 5))
+    check("share this list opens with its QR code", { a.swipeDown(velocity: .fast); return tap("Favorites (3)") && tap("Share this list") && a.images.firstMatch.waitForExistence(timeout: 5) }()); sleep(1); shot("11-share-list")
+    check("the list link opens the iPhone share sheet", tap("Send link") && sheet())
+    closeShareSheet()
+    let code = Data("[[\"g:smoke1\",\"Shared Smoke Cafe\"]]".utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")
+    a.open(URL(string: "nomspin://open#list=" + code)!)
+    check("a shared list opens in the app", text("1 place shared with you", 10) && text("Shared Smoke Cafe", 3)); shot("12-received")
+    check("shared places are added", tap("Add to my favorites") && find(buttons, "Favorites (4)").waitForExistence(timeout: 5))
+    a.terminate(); a.open(URL(string: "nomspin://open#list=" + code)!)
+    check("a shared list also opens when the app was closed", text("1 place shared with you", 15) && tap("Cancel"))
+
+    launch()
     check("same spot again: the list is there at once", stars.firstMatch.waitForExistence(timeout: 4) && text("List saved", 3))
-    check("favorites are still there after closing the app", find(buttons, "Favorites (3)").waitForExistence(timeout: 20))
-    check("settings open", tap("Settings") && text("Spin Settings")); shot("8-settings")
+    check("favorites are still there after closing the app", find(buttons, "Favorites (4)").waitForExistence(timeout: 20))
+    check("settings open", tap("Settings") && text("Spin Settings") && a.buttons["Save"].firstMatch.isHittable); shot("8-settings")
   }
   func testCChinese() {
     launch("zh-Hans")

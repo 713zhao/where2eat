@@ -4,8 +4,8 @@ import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import { OUT, ROOT, SITE, chrome, reporter, serveDist, wait } from './lib.mjs'
 
-// Four groups of screens that don't depend on each other, each in its own Chrome, side by side.
-const GROUPS = 4, group = Number(process.env.WEB_GROUP ?? 0)
+// Five groups of screens that don't depend on each other, each in its own Chrome, side by side.
+const GROUPS = 5, group = Number(process.env.WEB_GROUP ?? 0)
 if (!group) {
   const files = Array.from({ length: GROUPS }, (_, i) => `${OUT}/web-${i + 1}.json`)
   files.forEach((f) => fs.rmSync(f, { force: true }))
@@ -39,6 +39,11 @@ await p.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
   const osm = (name) => ({ elements: Array.from({ length: N }, (_, i) => ({ type: 'node', id: i, lat: LAT + (i + 1) * 1e-4, lon: LON, tags: { name: name + ' ' + (i + 1), 'name:zh': '餐厅 ' + (i + 1), amenity: 'restaurant', cuisine: i % 2 ? 'thai' : 'pizza' } })) })
   // Like Google: only places inside the circle that was asked for.
   const around = (init, places) => { const { lat, lon, radiusMeters } = JSON.parse(init.body); return places.filter((p) => Math.hypot(p.location.latitude - lat, p.location.longitude - lon) * 111195 <= radiusMeters) }
+  // Google's opening hours for place i: 0 open now, 1 opens in two hours, 2 never open, 3 always open, the rest open now.
+  const opening = (i) => {
+    const point = (h) => { const m = (new Date().getDay() * 1440 + new Date().getHours() * 60 + new Date().getMinutes() + h * 60 + 10080) % 10080; return { day: Math.floor(m / 1440), hour: Math.floor(m / 60) % 24, minute: m % 60 } }
+    return i === 1 ? [{ open: point(2), close: point(5) }] : i === 2 ? [] : i === 3 ? [{ open: { day: 0, hour: 0, minute: 0 } }] : [{ open: point(-2), close: point(2) }]
+  }
   const real = window.fetch
   window.fetch = async (url, init) => {
     const u = String(url), is = (s) => up.includes(s)
@@ -49,7 +54,7 @@ await p.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
       if (is('partial') && k[0] === 'cafe') return json({ error: 'status 429' }, 502)
       return json({ places: Array.from({ length: 20 }, (_, i) => ({ id: r + k[0] + i, displayName: { text: type + ' ' + r + ' ' + i }, location: { latitude: LAT + (i + 1) / 21 * r / 111195, longitude: LON + k.length * 1e-4 }, rating: 4, primaryType: type })) })
     }
-    if (u.endsWith('/api/places')) return is('google') ? json({ places: around(init, Array.from({ length: is('empty') ? 0 : N }, (_, i) => ({ id: 'g' + i, displayName: { text: 'Google Place ' + (i + 1) }, location: { latitude: LAT + (i + 1) * 1e-4, longitude: LON }, rating: 3 + i / 10, formattedAddress: i + ' Test Street', primaryType: 'restaurant' }))) }) : json({ error: 'status 429' }, 502)
+    if (u.endsWith('/api/places')) return is('google') ? json({ places: around(init, Array.from({ length: is('empty') ? 0 : N }, (_, i) => ({ id: 'g' + i, displayName: { text: 'Google Place ' + (i + 1) }, location: { latitude: LAT + (i + 1) * 1e-4, longitude: LON }, rating: 3 + i / 10, formattedAddress: i + ' Test Street', primaryType: 'restaurant', ...(is('hours') ? { regularOpeningHours: { periods: opening(i) } } : {}) }))) }) : json({ error: 'status 429' }, 502)
     if (u.endsWith('/api/overpass')) return is('proxy') ? json(osm('Proxy Place')) : json({ error: 'down' }, 502)
     if (u.includes('/api/interpreter')) { if (is('direct')) return json(is('empty') ? { elements: [] } : osm('Osm Place')); throw new TypeError('blocked') }
     if (u.includes('/reverse')) return json({ address: { road: 'Bayfront Ave', city: 'Singapore' } })
@@ -65,6 +70,8 @@ const star = (i) => click(`.legend-item:nth-child(${i}) .legend-star`)
 const spin = async () => { await click('.spin-button'); await see('.result-card', undefined, 15000); return ev(`document.querySelector('.result-name').textContent`) }
 const mode = (t) => click('.wheel-source button', t)
 const searches = () => ev(`__calls.filter(c=>c.u.endsWith('/api/places')).length`)
+const setRadius = async (m, close = '.modal-actions .btn-primary') => { await click('.icon-button'); await type('.modal-card input[max="3000"]', String(m)); if (close) await click(close) }
+const matching = () => ev(`Number(document.querySelector('.tagline').textContent.match(/(\\d+) places? match/)?.[1] ?? 0)`)
 
 if (group === 1) {
 // Wheel
@@ -141,7 +148,7 @@ await step('Google details are dropped after 30 days (Google terms)', async () =
 
 if (group === 3) {
 // Saved lists
-const age = (days) => ev(`localStorage.setItem('where2eat.places.v2',JSON.stringify(JSON.parse(localStorage.getItem('where2eat.places.v2')).map(s=>({...s,savedAt:Date.now()-${days}*864e5}))))`)
+const age = (days) => ev(`localStorage.setItem('where2eat.places.v3',JSON.stringify(JSON.parse(localStorage.getItem('where2eat.places.v3')).map(s=>({...s,savedAt:Date.now()-${days}*864e5}))))`)
 await open('fresh&lang=en')
 await wait(300)
 await step('same spot again: list is there at once, before the location, without a new search', async () => {
@@ -169,14 +176,12 @@ await step('new list during a favorites spin leaves the spin alone', async () =>
 
 if (group === 4) {
 // A busy city: one thorough search, and after that the settings only filter it
-const matching = () => ev(`Number(document.querySelector('.tagline').textContent.match(/(\\d+) places? match/)?.[1] ?? 0)`)
-const setRadius = async (m, close = '.modal-actions .btn-primary') => { await click('.icon-button'); await type('.modal-card input[max="3000"]', String(m)); if (close) await click(close) }
 await open('fresh&lang=en&up=dense')
 await step('busy area: six searches, always the widest one, whatever the settings', async () => { await poll(`document.querySelector('.tagline').textContent.includes('places match')`); const r = await ev(`__calls.filter(c=>c.u.endsWith('/api/places')).map(c=>JSON.parse(c.body).radiusMeters).join()`); if (r !== '3000,300,1000,1000,1000,1000') throw new Error(r); return (await rows()) === 16 })
 await step('radius shows at once: more places when bigger, fewer when smaller, no search', async () => {
   const at = {}; for (const m of [3000, 1000, 300]) { await setRadius(m); await wait(150); at[m] = await matching() }
-  if (at[3000] !== 120 || !(at[300] < at[1000] && at[1000] < at[3000])) throw new Error(JSON.stringify(at))
-  await setRadius(3000); await wait(150); return (await matching()) === 120 && (await searches()) === 6
+  if (at[3000] !== 100 || !(at[300] < at[1000] && at[1000] < at[3000])) throw new Error(JSON.stringify(at))
+  await setRadius(3000); await wait(150); return (await matching()) === 100 && (await searches()) === 6
 })
 await step('surprise mix reaches the whole radius; nearest stays close', async () => {
   const far = () => ev(`(()=>{const d=[...document.querySelectorAll('.legend-distance')].map(e=>e.textContent);return d.some(x=>x.includes('km')||parseInt(x)>700)})()`)
@@ -199,7 +204,7 @@ await step('up to 30 places on the wheel, and the busy area is remembered', asyn
   if ((await rows()) !== 30) throw new Error(`${await rows()}`)
   await p.shot('web-12-thirty'); await open('up=dense'); await wait(400); return (await rows()) === 30 && (await searches()) === 0
 })
-await step('part of the search failed: shown, but not kept for a month', async () => { await open('fresh&lang=en&up=dense,partial'); await wait(300); return (await rows()) === 16 && !(await ev(`(localStorage.getItem('where2eat.places.v2')??'[]').length>2`)) })
+await step('part of the search failed: shown, but not kept for a month', async () => { await open('fresh&lang=en&up=dense,partial'); await wait(300); return (await rows()) === 16 && !(await ev(`(localStorage.getItem('where2eat.places.v3')??'[]').length>2`)) })
 await step('settings saved by an older version: nearest becomes surprise mix, the rest stays', async () => {
   await ev(`localStorage.setItem('where2eat.config.v1',JSON.stringify({language:'en',sortMode:'nearest',radiusMeters:700,maxWheelItems:9}))`); await open('up=google'); if ((await rows()) !== 9) return false
   await click('.icon-button'); return ev(`(()=>{const a=[...document.querySelectorAll('.chip-active')].map(e=>e.textContent);return a.includes('Surprise mix')&&!a.includes('Nearest')&&document.querySelector('.modal-card input[max="3000"]').value==='700'})()`)
@@ -253,6 +258,117 @@ for (const width of [320, 390]) await step(`page never slides sideways, also whi
   await ev(`window.__widest=0;setInterval(()=>{__widest=Math.max(__widest,document.documentElement.scrollWidth)},30)`)
   await spin(); await p.shot(`web-10-${width}`)
   const widest = await ev('__widest'); if (widest > width) throw new Error(`${widest} wide`)
+})
+}
+
+if (group === 5) {
+// Leave out: closed now, hotels and malls, recent winners
+const { hoursFromGoogle, isOpenAt } = await import('../../src/utils/hours.ts')
+await step('opening hours: late nights, over the weekend, lunch breaks, always, never, unknown', async () => {
+  const at = (day, hour, minute = 0) => new Date(2026, 7, 2 + day, hour, minute).getTime() // 2 August 2026 is a Sunday
+  const p = (d1, h1, d2, h2) => ({ open: { day: d1, hour: h1, minute: 0 }, close: { day: d2, hour: h2, minute: 0 } })
+  const cases = [
+    [[p(5, 18, 6, 2)], [[at(5, 17, 59), false], [at(5, 18), true], [at(6, 1, 59), true], [at(6, 2), false]]],
+    [[p(6, 20, 0, 3)], [[at(6, 23), true], [at(0, 2), true], [at(0, 3), false]]],
+    [[p(1, 11, 1, 14), p(1, 17, 1, 22)], [[at(1, 12), true], [at(1, 15), false], [at(1, 18), true], [at(2, 12), false]]],
+    [[{ open: { day: 0, hour: 0, minute: 0 } }], [[at(3, 4), true], [at(6, 23, 59), true]]],
+    [[], [[at(3, 12), false]]],
+    [undefined, [[at(3, 12), null]]],
+  ]
+  for (const [periods, checks] of cases) for (const [time, want] of checks) { const got = isOpenAt(hoursFromGoogle(periods), time); if (got !== want) throw new Error(`${JSON.stringify(periods)} at ${new Date(time)}: ${got}`) }
+})
+const setting = async (...clicks) => { await click('.icon-button'); for (const [sel, text] of clicks) await click(sel, text); await click('.modal-actions .btn-primary'); await wait(100) }
+const has = async (...n) => { const all = await names(); return n.every((x) => all.includes('Google Place ' + x)) }
+await open('fresh&lang=en&up=google,hours')
+await step('closed places: on the wheel by default, left out when chosen, without a new search', async () => {
+  if ((await rows()) !== 15 || !(await has(2, 3))) return false
+  await setting(['.check-row', 'closed now']); await p.shot('web-13-open-now')
+  if ((await rows()) !== 13 || (await has(2)) || (await has(3)) || !(await has(1, 4))) throw new Error((await names()).join())
+  return (await searches()) === 1
+})
+await step('closed places are left out of the favorites wheel too', async () => {
+  await setting(['.check-row', 'closed now']); for (const i of [1, 2, 4]) await star(i)
+  await mode('Favorites'); if ((await rows()) !== 3) return false
+  await setting(['.check-row', 'closed now']); return (await rows()) === 2 && !(await has(2))
+})
+await step('unknown opening hours: places stay', async () => { await open('fresh&lang=en'); await setting(['.check-row', 'closed now']); return (await rows()) === 15 })
+await step('hotels and malls are left out by default, and can be put back', async () => {
+  await open('fresh&lang=en&up=dense'); await setting(['.chip', 'Highest rated']); await setRadius(3000); const without = await matching()
+  await setting(['.check-row', 'Hotels, malls']); return without === 100 && (await matching()) === 120 && (await searches()) === 6
+})
+await step('Save is always in sight in the settings window', async () => { await click('.icon-button'); const ok = await ev(`(()=>{const b=document.querySelector('.modal-actions .btn-primary').getBoundingClientRect();return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.classList.contains('btn-primary')&&document.querySelector('.modal-card').scrollTop===0})()`); await p.shot('web-14-settings'); return ok })
+const won = (id, name, hours) => ({ id, name, at: Date.now() - hours * 36e5 })
+const winners = (...list) => ev(`localStorage.setItem('where2eat.winners.v1',${JSON.stringify(JSON.stringify(list))})`)
+await open('fresh&lang=en')
+await step('recent winners are skipped, said so, and can be put back', async () => {
+  await winners(won('google-g0', 'Google Place 1', 25), won('google-g1', 'Google Place 2', 24 * 5)); await open('up=google')
+  if ((await rows()) !== 14 || (await has(1)) || !(await has(2))) throw new Error((await names()).join())
+  await click('.not-included summary', 'Picked recently'); await click('.not-included-btn'); return (await rows()) === 15 && has(1)
+})
+await step('skip recent winners: 7 days and off', async () => {
+  await setting(['.chip', '7 days']); if (await has(2)) return false
+  await setting(['.chip', 'Off']); return has(2)
+})
+await step('a win counts from the next meal, not during this one', async () => {
+  await open('fresh&lang=en'); const w = await spin(); await click('.result-close'); if (!(await names()).includes(w)) return false
+  await ev(`localStorage.setItem('where2eat.winners.v1',JSON.stringify(JSON.parse(localStorage.getItem('where2eat.winners.v1')).map(p=>({...p,at:p.at-4*36e5}))))`)
+  await open('up=google'); return !(await names()).includes(w) && (await rows()) === 14
+})
+await step('a winner the group turned down is not remembered as eaten', async () => { await open('fresh&lang=en'); await spin(); await click('.result-actions button', 'exclude this'); return (await ev(`localStorage.getItem('where2eat.winners.v1')`)) === '[]' })
+await step('skipping never leaves fewer than two places', async () => {
+  await open('fresh&lang=en'); await star(1); await star(2); await winners(won('google-g0', 'Google Place 1', 24)); await open('up=google'); await mode('Favorites'); return (await rows()) === 2
+})
+
+// Group veto
+const veto = (i) => click(`.legend-item:nth-child(${i}) .legend-veto`)
+await open('fresh&lang=en&up=dense')
+await step('group veto: everyone takes one off, nothing takes its place, then the wheel spins', async () => {
+  const before = await names(); await click('.veto-button', 'Group veto'); await see('.veto-bar', 'Person 1 of 4'); await wait(600); await p.shot('web-15-veto')
+  if (!(await ev(`document.querySelector('.spin-button').disabled&&document.querySelector('.icon-button').disabled`))) throw new Error('can spin or change settings halfway')
+  await veto(1); await see('.veto-bar', 'Person 2 of 4'); await veto(3); await click('.veto-bar button', 'Pass'); await see('.veto-bar', 'Person 4 of 4'); await veto(1)
+  await see('.veto-bar', '3 vetoed'); const after = await names()
+  if (after.join() !== before.filter((_, i) => ![0, 1, 3].includes(i)).join()) throw new Error(after.join())
+  return after.includes(await spin())
+})
+await step('veto can be undone, and stopped halfway', async () => {
+  await click('.result-close'); await click('.veto-bar button', 'Undo'); if ((await rows()) !== 16) return false
+  await click('.veto-button'); await veto(1); await click('.veto-bar button', 'Stop'); return (await rows()) === 15 && ev(`!document.querySelector('.spin-button').disabled`)
+})
+await step('too few places for a veto: says how many are needed', async () => { await open('fresh&lang=en'); for (const i of [1, 2, 3]) await star(i); await mode('Favorites'); return ev(`(()=>{const b=document.querySelector('.veto-button');return b.disabled&&b.textContent.includes('needs 6 places')})()`) })
+
+// Sharing the favorites list
+let link = ''
+await step('share the list: QR code on the screen and the link hold the same list', async () => {
+  await click('.add-place-button', 'Add a place'); await type('.modal-card input[type=text]', '阿姨面馆 & Co'); await click('.modal-card [type=submit]')
+  await click('.add-place-button', 'Share this list'); await see('.list-qr'); await click('.share-actions .btn-primary'); await poll('__shared.length===1')
+  link = (await ev('__shared[0].text')).split('\n')[1]
+  await p.cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }); await wait(200); await p.shot('web-16-share-list')
+  const qr = execFileSync('swift', [`${ROOT}/scripts/release/qr.swift`, `${OUT}/shots/web-16-share-list.png`], { encoding: 'utf8' }).trim()
+  if (!link.startsWith(SITE + '/#list=') || !qr.includes(link)) throw new Error(`link ${link.slice(0, 60)}, QR ${qr.slice(0, 60)}`)
+})
+await step('the link does not give away my position', async () => { const text = Buffer.from(link.split('#list=')[1], 'base64url').toString(); if (/1\.28|103\.86/.test(text)) throw new Error(text); return text.includes('阿姨面馆 & Co') })
+const openLink = async (code) => { await p.go(`${site.url}?fresh&lang=en#list=${code}`); await poll(`document.querySelectorAll('.legend-item').length>3`) }
+await step('a friend opens the link: sees the places first, adds them, and spins the same list', async () => {
+  await openLink(link.split('#list=')[1]); await see('.modal-card h2', '4 places shared with you'); await p.shot('web-17-received'); if ((await saved()).length) return false
+  await click('.share-actions .btn-primary', 'Add to my favorites')
+  if ((await names()).join() !== 'Google Place 1,Google Place 2,Google Place 3,阿姨面馆 & Co') throw new Error((await names()).join())
+  return (await ev('location.hash')) === '' && !!(await spin())
+})
+await step('opening it again adds nothing twice; Cancel adds nothing', async () => {
+  await p.go(`${site.url}?up=google#list=${link.split('#list=')[1]}`); await click('.share-actions .btn-primary'); if ((await saved()).length !== 4) return false
+  await openLink(link.split('#list=')[1]); await click('.share-actions .link-button', 'Cancel'); return (await saved()).length === 0
+})
+await step('damaged or hostile links do nothing bad', async () => {
+  const code = (rows) => Buffer.from(JSON.stringify(rows)).toString('base64url')
+  for (const bad of ['x', '%%%', code({}), code([[1, 2]]), code([['a b', 'Bad id']])]) { await openLink(bad); if (await ev(`!!document.querySelector('.received-list')`)) throw new Error(`accepted ${bad}`) }
+  await openLink(code([['g:abc', '<img src=x onerror=window.__hacked=1>'], ...Array.from({ length: 80 }, (_, i) => ['g:p' + i, 'P' + i])])); await see('.modal-card h2', '50 places')
+  await click('.share-actions .btn-primary'); await wait(200); return !(await ev('window.__hacked')) && (await saved()).length === 50
+})
+await step('the largest QR code still scans; a longer list says to send the link', async () => {
+  const list = (n) => ev(`localStorage.setItem('where2eat.favorites.v1',JSON.stringify(Array.from({length:${n}},(_,i)=>({id:'google-ChIJ'+String(i).padStart(23,'x'),googlePlaceId:'ChIJ'+String(i).padStart(23,'x'),name:'Restaurant number '+i,amenity:'restaurant',savedAt:Date.now()}))))`)
+  await open('fresh&lang=en'); await list(15); await open('up=google'); await mode('Favorites'); await click('.add-place-button', 'Share this list'); await see('.list-qr'); await wait(200); await p.shot('web-18-big-qr')
+  const qr = execFileSync('swift', [`${ROOT}/scripts/release/qr.swift`, `${OUT}/shots/web-18-big-qr.png`], { encoding: 'utf8' }); if (!qr.includes('#list=') || qr.length < 1000) throw new Error(`QR ${qr.length} long`)
+  await list(40); await open('up=google'); await mode('Favorites'); await click('.add-place-button', 'Share this list'); await see('.modal-card', 'too long for a QR code'); return !(await ev(`!!document.querySelector('.list-qr')`))
 })
 }
 

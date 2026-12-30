@@ -4,9 +4,9 @@ import type { PlacesResult } from './places';
 
 // Everything found around a spot, kept on the device, so spinning again there (usually the office)
 // is instant and doesn't use more paid searches. The settings only filter it.
-const STORAGE_KEY = 'where2eat.places.v2';
-// Lists that only held what the settings asked for at the time.
-const OLD_STORAGE_KEY = 'where2eat.places.v1';
+const STORAGE_KEY = 'where2eat.places.v3';
+// v1 only held what the settings asked for at the time; v2 had no opening hours.
+const OLD_STORAGE_KEYS = ['where2eat.places.v1', 'where2eat.places.v2'];
 // Also the longest Google allows coordinates to be kept.
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_LISTS = 10;
@@ -47,7 +47,7 @@ function writeAll(list: SavedSearch[]) {
 /** Deletes lists older than a month, wherever they were saved. */
 export function dropOldSearches() {
   try {
-    localStorage.removeItem(OLD_STORAGE_KEY);
+    OLD_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
   } catch {
     // storage unavailable
   }

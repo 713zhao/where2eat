@@ -1,3 +1,5 @@
+import type { OpeningHours } from './utils/hours';
+
 export interface LatLon {
   lat: number;
   lon: number;
@@ -17,6 +19,10 @@ export interface Restaurant {
   rating?: number;
   /** Google Places ID, when the place came from Google - used to deep-link the exact listing. */
   googlePlaceId?: string;
+  /** A hotel, mall, museum and the like: Google lists some because there's a restaurant inside. */
+  isVenue?: boolean;
+  /** Usual opening hours, when known. */
+  hours?: OpeningHours;
   /** Set on a food court that absorbed this many nearby stalls (see utils/foodCourtMerge.ts). */
   stallCount?: number;
   /** Added by the user. Its coordinates are only roughly right, so they aren't shown or shared. */
@@ -47,6 +53,11 @@ export interface RouletteConfig {
   maxWheelItems: number;
   sortMode: SortMode;
   language: Language;
+  /** Leave out places that are closed right now, as far as known. */
+  openNow: boolean;
+  hideVenues: boolean;
+  /** Leave out what the wheel picked in the last so many days; 0 is off. */
+  skipRecentDays: number;
 }
 
 /** Every search covers this much; the radius setting only filters what was found. */
@@ -69,4 +80,7 @@ export const DEFAULT_CONFIG: RouletteConfig = {
   maxWheelItems: 16,
   sortMode: 'mix',
   language: 'en',
+  openNow: false,
+  hideVenues: true,
+  skipRecentDays: 3,
 };

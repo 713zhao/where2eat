@@ -117,3 +117,77 @@
   box-shadow: none;
   cursor: default;
 }
+
+.veto-button {
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border: none;
+  border-radius: 999px;
+  background: white;
+  color: #c2410c;
+  font-size: 0.95rem;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+}
+
+.veto-button:disabled {
+  color: #6b7280;
+  box-shadow: none;
+  cursor: default;
+}
+
+.veto-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-bottom: 0.6rem;
+  padding: 0.4rem 0.4rem 0.4rem 0.9rem;
+  border-radius: 0.6rem;
+  background: #fef3c7;
+  color: #1f2937;
+}
+
+.veto-bar span {
+  display: flex;
+  margin-left: auto;
+}
+
+.veto-bar button {
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border: none;
+  background: none;
+  color: #c2410c;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.list-qr {
+  display: block;
+  width: min(100%, 340px);
+  margin: 0 auto;
+  image-rendering: pixelated;
+}
+
+.received-list {
+  max-height: 40vh;
+  margin: 0;
+  padding-left: 1.2rem;
+  overflow-y: auto;
+  color: #1f2937;
+  font-weight: 600;
+  line-height: 1.8;
+}
+
+.received-list small {
+  color: #6b7280;
+}
+
+.share-actions a {
+  text-align: center;
+  text-decoration: none;
+}

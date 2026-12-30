@@ -41,6 +41,7 @@ codesign -d --entitlements - --xml "$P" 2>/dev/null | grep -q "$TEAM.$BUNDLE" ||
 KEY=$(sed -n 's/^VITE_GOOGLE_MAPS_API_KEY=//p' .env.local | tr -d '"')
 [ -n "$KEY" ] && grep -rqs -- "$KEY" "$P/public/assets" || die "the Google map key is not in the app (.env.local)"
 for K in NSLocationWhenInUseUsageDescription NSLocationAlwaysAndWhenInUseUsageDescription NSPhotoLibraryAddUsageDescription; do [ -n "$(plutil -extract $K raw "$I" 2>/dev/null)" ] || die "$K is missing"; done
+[ "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$I")" = nomspin ] || die "links to shared lists (nomspin://)"
 [ -f "$P/PrivacyInfo.xcprivacy" ] || die "privacy manifest"
 cmp -s dist/index.html "$P/public/index.html" || die "the app does not contain this web build"
 echo "PASS build: signed, version, map key, permission texts, privacy manifest, this web build"

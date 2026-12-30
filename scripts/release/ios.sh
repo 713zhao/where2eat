@@ -26,7 +26,7 @@ python3 - "$OUT" "$CODE" <<'PY'
 import json, re, sys
 out, code = sys.argv[1], int(sys.argv[2])
 rows = [{"part": "ios", "state": s, "name": n} for s, n in re.findall(r"^SMOKE (PASS|FAIL) (.+)$", open(out + "/ios-test.log", errors="replace").read(), re.M)]
-if code and not any(r["state"] == "FAIL" for r in rows) or len(rows) < 18:
+if code and not any(r["state"] == "FAIL" for r in rows) or len(rows) < 36:
     rows.append({"part": "ios", "state": "FAIL", "name": "UI tests ran to the end", "detail": f"exit {code}, {len(rows)} checks: see .release/ios-test.log"})
 json.dump(rows, open(out + "/ios.json", "w"), indent=1)
 for r in rows: print(r["state"], "ios:", r["name"], r.get("detail", ""))
