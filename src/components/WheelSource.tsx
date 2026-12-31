@@ -5,13 +5,15 @@ export type WheelMode = 'nearby' | 'favorites';
 
 interface WheelSourceProps {
   mode: WheelMode;
+  /** How many favorites are on their wheel right now: the settings and recent winners can leave some out. */
   favoriteCount: number;
+  hasFavorites: boolean;
   disabled: boolean;
   onChange: (mode: WheelMode) => void;
 }
 
 /** Picks what goes on the wheel: places nearby, or the user's favorites. */
-export function WheelSource({ mode, favoriteCount, disabled, onChange }: WheelSourceProps) {
+export function WheelSource({ mode, favoriteCount, hasFavorites, disabled, onChange }: WheelSourceProps) {
   const t = useT();
   return (
     <div className="wheel-source" role="group" aria-label={t.wheelSource}>
@@ -20,7 +22,7 @@ export function WheelSource({ mode, favoriteCount, disabled, onChange }: WheelSo
       </button>
       <button type="button" aria-pressed={mode === 'favorites'} disabled={disabled} onClick={() => onChange('favorites')}>
         ⭐ {t.favorites}
-        {favoriteCount > 0 && ` (${favoriteCount})`}
+        {hasFavorites && ` (${favoriteCount})`}
       </button>
     </div>
   );

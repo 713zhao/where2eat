@@ -113,7 +113,7 @@ final class T: XCTestCase {
     // Bishan, 8 km away: the settings count for favorites too.
     XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 1.3508, longitude: 103.8485))
     launch(); sleep(4)
-    check("moved away: favorites there are left out, and it says so", tap("Favorites (4)", 20) && find(a.descendants(matching: .any), "left out by your settings").waitForExistence(timeout: 20)); shot("13-moved")
+    check("moved away: favorites there are left out, and it says so", tap("Favorites (1)", 20) && text("1 of your 4 favorites", 5) && find(a.descendants(matching: .any), "left out by your settings").waitForExistence(timeout: 20)); shot("13-moved")
     check("moved away: the added and shared places' rules hold", stars.count >= 1 && !find(buttons, first).exists)
     XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 1.2834, longitude: 103.8607))
     launch(); sleep(4)

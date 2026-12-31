@@ -153,10 +153,18 @@ const change = async (sel, text) => { await click('.icon-button'); await click(s
 const leftOut = () => ev(`document.querySelector('.left-out')?.textContent ?? ''`)
 await step('favorites follow the distance setting at once; unknown distances stay', async () => {
   await setFavs('up=google', fav('Near', 300), fav('Middle', 1500), fav('Far', 9000), fav('Unknown', null), fav('Own far', 9000, { id: 'custom-1', isCustom: true }))
-  await want('Near,Unknown'); await see('.tagline', '2 of 5 favorites match'); const n = await searches()
+  await want('Near,Unknown'); await see('.tagline', '2 of your 5 favorites are on the wheel'); const n = await searches()
   await click('.left-out summary', '(3)'); await ev(`document.querySelector('.left-out').scrollIntoView({block:'center'})`); await wait(200); await p.shot('web-19-left-out'); const why = await leftOut()
   if (!why.includes('1.5 km away') || !why.includes('9.0 km away') || !why.includes('Own far more than 1000 m away')) throw new Error(why)
   await setRadius(2000); await wait(150); await want('Near,Middle,Unknown'); await setRadius(200); await wait(150); await want('Unknown'); return (await searches()) === n
+})
+await step('the number on the Favorites button is what is on the wheel: distance, recent winner, exclude', async () => {
+  const count = async (n, line) => { await see('.wheel-source button', `Favorites (${n})`); if ((await rows()) !== n) throw new Error(`${await rows()} on the wheel, ${n} on the button`); if (line) await see('.tagline', line); else if (await ev(`document.querySelector('.tagline').textContent.includes('of your')`)) throw new Error('says some are missing') }
+  await setFavs('up=google', fav('A', 100), fav('B', 200), fav('C', 300), fav('D', 900)); await count(4)
+  await setRadius(600); await wait(150); await count(3, '3 of your 4 favorites are on the wheel')
+  await mode('Nearby'); await see('.wheel-source button', 'Favorites (3)')
+  await ev(`localStorage.setItem('where2eat.winners.v1',JSON.stringify([{id:'A',name:'A',at:Date.now()-864e5}]))`); await open('up=google'); await see('.wheel-source button', 'Favorites (2)'); await mode('Favorites'); await count(2, '2 of your 4')
+  await spin(); await click('.result-actions button', 'exclude this'); await count(1, '1 of your 4 favorites is on the wheel')
 })
 await step('favorites follow me to another place, and back', async () => {
   const list = [fav('Office noodles', 300), fav('Home noodles', 5300)]

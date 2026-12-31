@@ -305,7 +305,7 @@ function App() {
     const matching = checked.flatMap(({ place, reason }) => (reason ? [] : [place]));
     const leftOut = checked.flatMap(({ place, reason }) => (reason ? [{ place, reason }] : []));
     const { left, skipped } = skipRecent(matching, recentKey);
-    return { places: left.filter((r) => !excludedIds.has(r.id)), skipped, leftOut };
+    return { places: left.filter((r) => !excludedIds.has(r.id)), skipped, leftOut, count: left.length };
   }, [favoritePlaces, config, selectedCuisines, excludedIds, onlyOpen, now, recentKey]);
   const candidates = mode === 'favorites' ? favoritesAll.places : nearbyPool;
   const skipped = mode === 'favorites' ? favoritesAll.skipped : nearbyAll.skipped;
@@ -406,7 +406,7 @@ function App() {
       <p className="tagline">
         {t.tagline(config.radiusMeters, config.groupSize, config.budgetPerPerson)}{' '}
         {mode === 'nearby' && fetchStatus === 'success' && nearbyAll.places.length > 0 && t.placesFound(nearbyAll.places.length)}
-        {mode === 'favorites' && favoritesAll.leftOut.length > 0 && t.favoritesMatch(favorites.length - favoritesAll.leftOut.length, favorites.length)}{' '}
+        {mode === 'favorites' && pool.length < favorites.length && t.favoritesOnWheel(pool.length, favorites.length)}{' '}
         {savedAt != null && t.savedList(new Date(savedAt).toLocaleDateString(LANGUAGE_TAGS[config.language], { month: 'short', day: 'numeric' }))}{' '}
         <button className="link-button" disabled={spinning || vetoTurn !== null || geoLoading || fetchStatus === 'loading'} onClick={handleRefresh}>
           {t.refreshList}
@@ -460,7 +460,7 @@ function App() {
         </p>
       )}
 
-      <WheelSource mode={mode} favoriteCount={favorites.length} disabled={spinning || vetoTurn !== null} onChange={handleModeChange} />
+      <WheelSource mode={mode} favoriteCount={mode === 'favorites' ? pool.length : favoritesAll.count} hasFavorites={favorites.length > 0} disabled={spinning || vetoTurn !== null} onChange={handleModeChange} />
 
       {mode === 'nearby' && nearbyAll.places.length > 0 && (
         <WheelSize

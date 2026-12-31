@@ -29,6 +29,11 @@ for (const l of (await asc(`/v1/appStoreVersions/${v.id}/appStoreVersionLocaliza
   const sets = (await asc(`/v1/appStoreVersionLocalizations/${l.id}/appScreenshotSets?include=appScreenshots`)).data
   const phone = sets.find((s) => s.attributes.screenshotDisplayType === 'APP_IPHONE_67')?.relationships.appScreenshots.meta?.paging.total ?? 0
   ok(`${a.locale}: text and iPhone screenshots`, !missing.length && (phone > 0 || a.locale !== primary), { missing, phone })
+  const art = (await asc(`/v1/appStoreVersionLocalizations/${l.id}/placements?limit=200`)).data.map((p) => p.attributes)
+  for (const [type, name] of [['PRODUCT_PAGE_HEADER_ASSET', 'header picture'], ['APP_STORE_SEARCH_RESULTS_ASSET', 'search results picture']]) {
+    const x = art.find((p) => p.placementType === type)
+    ok(`${a.locale}: ${name}`, x && !/FAIL|REJECT/.test(x.state), x ?? 'none')
+  }
   if (!phone && a.locale !== primary) warn(`${a.locale} has no screenshots of its own`, `the App Store shows the ${primary} ones`)
 }
 await step('review contact and notes', async () => { const r = (await asc(`/v1/appStoreVersions/${v.id}/appStoreReviewDetail`)).data.attributes; if (!r.contactPhone || !r.contactEmail || !r.notes) throw new Error('contact or notes missing') })

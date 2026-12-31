@@ -66,7 +66,7 @@ Give this list with the TestFlight build number and wait for the answers:
 
 ## 5. Submit for review
 
-Choose the new build and update the store page with `set -a; . ./.release.local; node store/fill-appstore.mjs`, then:
+Look at `store/screenshots/` and `store/creative/` (header and search results pictures): do they still look like the app? Then choose the new build and update the store page with `set -a; . ./.release.local; node store/fill-appstore.mjs`, then:
 
 ```bash
 npm run release:check   # smoke result for this commit + App Store Connect

@@ -107,6 +107,32 @@ await step('screenshots', async () => {
     await patch('appScreenshots', shot.id, { uploaded: true, sourceFileChecksum: md5(fileName) });
   }
 });
+// iOS 27: the wide picture on top of the product page, and the one in the search results. Apple reviews them with the version.
+for (const [type, fileName] of [['PRODUCT_PAGE_HEADER_ASSET', 'header.png'], ['APP_STORE_SEARCH_RESULTS_ASSET', 'search-results.png']])
+  await step(`picture: ${fileName}`, async () => {
+    const bytes = readFileSync(new URL(`creative/${fileName}`, import.meta.url));
+    // The name carries the content, so a changed picture is uploaded again and an unchanged one isn't.
+    const name = `${createHash('md5').update(bytes).digest('hex').slice(0, 8)}-${fileName}`;
+    const placed = (await api('GET', `/v1/appStoreVersionLocalizations/${verLoc.id}/placements?limit=200&include=image`));
+    const old = placed.data.filter((p) => p.attributes.placementType === type);
+    if (old.some((p) => placed.included?.some((i) => i.id === p.relationships?.image?.data?.id && i.attributes.fileName === name))) return '(unchanged)';
+    const library = (await api('GET', `/v1/apps/${app.id}/assetLibrary`)).data.id;
+    const image = (await api('POST', '/v1/appAssetLibraryImages', { data: { type: 'appAssetLibraryImages', attributes: { category: 'CREATIVE_ASSETS', fileName: name, fileSize: bytes.length }, relationships: { assetLibrary: ref('appAssetLibraries', library) } } })).data;
+    for (const op of image.attributes.uploadOperations) {
+      const res = await fetch(op.url, { method: op.method, headers: Object.fromEntries((op.requestHeaders ?? []).map((h) => [h.name, h.value])), body: bytes.subarray(op.offset, op.offset + op.length) });
+      if (!res.ok) throw new Error(`upload ${res.status}`);
+    }
+    await patch('appAssetLibraryImages', image.id, { uploaded: true });
+    let state;
+    for (let i = 0; i < 30; i++) {
+      state = (await api('GET', `/v1/appAssetLibraryImages/${image.id}`)).data.attributes.state;
+      if (!['AWAITING_UPLOAD', 'UPLOAD_COMPLETE'].includes(state)) break;
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    for (const p of old) await api('DELETE', `/v1/appAssetLibraryPlacements/${p.id}`);
+    await api('POST', '/v1/appAssetLibraryPlacements', { data: { type: 'appAssetLibraryPlacements', attributes: { placementType: type }, relationships: { appStoreVersionLocalization: ref('appStoreVersionLocalizations', verLoc.id), image: ref('appAssetLibraryImages', image.id) } } });
+    return `(${state})`;
+  });
 await step('attach newest build', async () => {
   const build = (await api('GET', `/v1/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=1`)).data[0];
   if (!build) throw new Error('no build uploaded yet');
