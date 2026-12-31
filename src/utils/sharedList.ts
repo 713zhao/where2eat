@@ -54,6 +54,7 @@ export function readListLink(url: string): { code: string; places: Favorite[] } 
           id,
           name,
           amenity: 'restaurant',
+          typeUnknown: true,
           address: typeof address === 'string' ? address.slice(0, 160) : undefined,
           lat: located ? lat : undefined,
           lon: located ? lon : undefined,

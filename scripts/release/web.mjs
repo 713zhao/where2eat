@@ -145,6 +145,46 @@ await step('Google details are dropped after 30 days (Google terms)', async () =
   const [old, fresh] = await ev(`[...document.querySelectorAll('.legend-distance')].map(e=>e.textContent)`)
   if (old !== '' || !fresh) throw new Error(`distances shown: old "${old}", new "${fresh}"`)
 })
+// The settings count for favorites too
+const fav = (id, m, more) => ({ id, name: id, amenity: 'restaurant', ...(m === null ? {} : { lat: 1.2834 + m / 111195, lon: 103.8607 }), savedAt: Date.now(), ...more })
+const setFavs = async (q, ...list) => { await open('fresh&lang=en'); await ev(`localStorage.setItem('where2eat.favorites.v1',${JSON.stringify(JSON.stringify(list))})`); await open(q); await mode('Favorites'); await wait(150) }
+const want = async (list) => { const got = (await names()).join(); if (got !== list) throw new Error(`on the wheel: ${got}, expected ${list}`) }
+const change = async (sel, text) => { await click('.icon-button'); await click(sel, text); await click('.modal-actions .btn-primary'); await wait(150) }
+const leftOut = () => ev(`document.querySelector('.left-out')?.textContent ?? ''`)
+await step('favorites follow the distance setting at once; unknown distances stay', async () => {
+  await setFavs('up=google', fav('Near', 300), fav('Middle', 1500), fav('Far', 9000), fav('Unknown', null), fav('Own far', 9000, { id: 'custom-1', isCustom: true }))
+  await want('Near,Unknown'); await see('.tagline', '2 of 5 favorites match'); const n = await searches()
+  await click('.left-out summary', '(3)'); await ev(`document.querySelector('.left-out').scrollIntoView({block:'center'})`); await wait(200); await p.shot('web-19-left-out'); const why = await leftOut()
+  if (!why.includes('1.5 km away') || !why.includes('9.0 km away') || !why.includes('Own far more than 1000 m away')) throw new Error(why)
+  await setRadius(2000); await wait(150); await want('Near,Middle,Unknown'); await setRadius(200); await wait(150); await want('Unknown'); return (await searches()) === n
+})
+await step('favorites follow me to another place, and back', async () => {
+  const list = [fav('Office noodles', 300), fav('Home noodles', 5300)]
+  await setFavs('moved=0', ...list); await want('Office noodles'); if ((await names()).includes(await spin()) === false) return false
+  await open('moved=5000'); await mode('Favorites'); await wait(300); await want('Home noodles'); await open('moved=0'); await mode('Favorites'); await wait(300); await want('Office noodles')
+})
+await step('back in the app somewhere else after a while: the location is checked again', async () => {
+  const back = (minutes, m) => ev(`(()=>{const n=Date.now.bind(Date);Date.now=()=>n()+${minutes}*6e4;navigator.geolocation.getCurrentPosition=(f)=>setTimeout(()=>f({coords:{latitude:1.2834+${m}/111195,longitude:103.8607}}),20);document.dispatchEvent(new Event('visibilitychange'))})()`)
+  await back(1, 5000); await wait(400); await want('Office noodles') // only just checked
+  await back(11, 5000); await poll(`document.querySelector('.legend-name')?.textContent==='Home noodles'`); const n = await searches()
+  await click('.icon-button'); await click('.modal-actions .btn-secondary')
+  await back(11, 5100); await wait(400); await want('Home noodles'); return (await searches()) === n // a few steps: nothing changes
+})
+await step('favorites follow place types, hotels and malls; own and shared places have no known type', async () => {
+  await setFavs('up=google', fav('Rice'), fav('Coffee', 100, { amenity: 'cafe' }), fav('Grand Hotel', 100, { isVenue: true }), fav('Own', null, { id: 'custom-1', isCustom: true }), fav('From a friend', null, { typeUnknown: true }))
+  await want('Rice,Coffee,Own,From a friend'); if (!(await leftOut()).includes('hotel, mall or venue')) return false
+  await change('.chip', 'Restaurant'); await want('Coffee,Own,From a friend'); if (!(await leftOut()).includes('place type is off')) return false
+  await change('.chip', 'Restaurant'); await change('.check-row', 'Hotels, malls'); await want('Rice,Coffee,Grand Hotel,Own,From a friend')
+})
+await step('favorites follow the cuisine filter', async () => {
+  await setFavs('up=direct', fav('Pad thai', 100, { cuisine: 'thai' }), fav('Margherita', 100, { cuisine: 'pizza' })); await ev(`localStorage.removeItem('where2eat.places.v3')`); await open('up=direct'); await mode('Favorites'); await want('Pad thai,Margherita')
+  await change('.chip', 'thai'); await want('Pad thai'); return (await leftOut()).includes('other cuisine')
+})
+await step('no favorite fits: says so instead of "no favorites yet", and a left-out one can be removed', async () => {
+  await setFavs('up=google', fav('Far', 9000)); await see('.legend-empty', 'None of your favorites match'); if (!(await ev(`document.querySelector('.spin-button').disabled`))) return false
+  await click('.left-out summary'); await click('.left-out .legend-star'); await see('.legend-empty', 'No favorites yet'); return (await saved()).length === 0
+})
+await step('location refused: distances are unknown, so all favorites stay', async () => { await setFavs('denied', fav('Near', 300), fav('Far', 9000)); await ev(`localStorage.removeItem('where2eat.lastLocation.v1')`); await open('denied'); await mode('Favorites'); await see('.banner-warn', 'demo location'); await want('Near,Far') })
 }
 
 if (group === 3) {

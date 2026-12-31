@@ -9,6 +9,7 @@ import { AddPlaceModal } from './components/AddPlaceModal';
 import { ConfigModal } from './components/ConfigModal';
 import { Credits } from './components/Credits';
 import { GroupVeto } from './components/GroupVeto';
+import { LeftOutFavorites } from './components/LeftOutFavorites';
 import { MapBoundary } from './components/MapBoundary';
 import { PlacesMap } from './components/PlacesMap';
 import { NotIncludedList } from './components/NotIncludedList';
@@ -27,7 +28,7 @@ import { useLastLocation } from './hooks/useLastLocation';
 import { useRecentWinners } from './hooks/useRecentWinners';
 import { I18nProvider, LANGUAGE_TAGS, TRANSLATIONS } from './i18n';
 import type { LatLon, PlaceType, Restaurant, RouletteConfig } from './types';
-import { favoriteToRestaurant } from './utils/favorites';
+import { favoriteToRestaurant, leftOutReason, withFound } from './utils/favorites';
 import { mergeFoodCourtStalls } from './utils/foodCourtMerge';
 import { isOpenAt } from './utils/hours';
 import { generateMockRestaurants } from './utils/mockData';
@@ -266,8 +267,8 @@ function App() {
   const fromLon = usingDemoFallback ? undefined : effectivePosition?.lon;
   const favoritePlaces = useMemo(() => {
     const from = fromLat != null && fromLon != null ? { lat: fromLat, lon: fromLon } : null;
-    const hours = new Map(found.map((r) => [r.id, r.hours]));
-    return favorites.map((f) => ({ ...favoriteToRestaurant(f, from), hours: hours.get(f.id) }));
+    const here = new Map(from ? found.map((r) => [r.id, r]) : []);
+    return favorites.map((f) => withFound(favoriteToRestaurant(f, from), here.get(f.id)));
   }, [favorites, fromLat, fromLon, found]);
 
   const nearbyAll = useMemo(() => {
@@ -300,10 +301,12 @@ function App() {
   );
 
   const favoritesAll = useMemo(() => {
-    const open = onlyOpen ? favoritePlaces.filter((r) => isOpenAt(r.hours, now) !== false) : favoritePlaces;
-    const { left, skipped } = skipRecent(open, recentKey);
-    return { places: left.filter((r) => !excludedIds.has(r.id)), skipped };
-  }, [favoritePlaces, excludedIds, onlyOpen, now, recentKey]);
+    const checked = favoritePlaces.map((place) => ({ place, reason: leftOutReason(place, config, selectedCuisines, onlyOpen ? now : null) }));
+    const matching = checked.flatMap(({ place, reason }) => (reason ? [] : [place]));
+    const leftOut = checked.flatMap(({ place, reason }) => (reason ? [{ place, reason }] : []));
+    const { left, skipped } = skipRecent(matching, recentKey);
+    return { places: left.filter((r) => !excludedIds.has(r.id)), skipped, leftOut };
+  }, [favoritePlaces, config, selectedCuisines, excludedIds, onlyOpen, now, recentKey]);
   const candidates = mode === 'favorites' ? favoritesAll.places : nearbyPool;
   const skipped = mode === 'favorites' ? favoritesAll.skipped : nearbyAll.skipped;
   // Vetoed places leave a smaller wheel: nothing takes their spot, or the group would have to start over.
@@ -402,7 +405,8 @@ function App() {
 
       <p className="tagline">
         {t.tagline(config.radiusMeters, config.groupSize, config.budgetPerPerson)}{' '}
-        {mode === 'nearby' && fetchStatus === 'success' && nearbyAll.places.length > 0 && t.placesFound(nearbyAll.places.length)}{' '}
+        {mode === 'nearby' && fetchStatus === 'success' && nearbyAll.places.length > 0 && t.placesFound(nearbyAll.places.length)}
+        {mode === 'favorites' && favoritesAll.leftOut.length > 0 && t.favoritesMatch(favorites.length - favoritesAll.leftOut.length, favorites.length)}{' '}
         {savedAt != null && t.savedList(new Date(savedAt).toLocaleDateString(LANGUAGE_TAGS[config.language], { month: 'short', day: 'numeric' }))}{' '}
         <button className="link-button" disabled={spinning || vetoTurn !== null || geoLoading || fetchStatus === 'loading'} onClick={handleRefresh}>
           {t.refreshList}
@@ -511,7 +515,7 @@ function App() {
             onToggleFavorite={handleToggleFavorite}
             onExclude={mode === 'nearby' ? toggleBlacklist : undefined}
             onVeto={vetoTurn !== null ? nextVeto : undefined}
-            emptyText={mode === 'favorites' ? t.favoritesEmpty : t.legendEmpty}
+            emptyText={mode === 'nearby' ? t.legendEmpty : favorites.length > 0 ? t.favoritesNoneMatch : t.favoritesEmpty}
           />
           <button className="add-place-button" disabled={spinning || vetoTurn !== null} onClick={() => setShowAddPlace(true)}>
             + {t.addPlace}
@@ -534,6 +538,10 @@ function App() {
             language={config.language}
           />
         </MapBoundary>
+      )}
+
+      {mode === 'favorites' && (
+        <LeftOutFavorites items={favoritesAll.leftOut} radiusMeters={config.radiusMeters} onRemove={handleToggleFavorite} />
       )}
 
       <NotIncludedList title={t.skipped(skipped.length)} items={skipped} onInclude={forgetWinner} />

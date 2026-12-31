@@ -27,6 +27,8 @@ export interface Restaurant {
   stallCount?: number;
   /** Added by the user. Its coordinates are only roughly right, so they aren't shown or shared. */
   isCustom?: boolean;
+  /** From a shared link, which doesn't say what kind of place it is. */
+  typeUnknown?: boolean;
   /** True when lat/lon are placeholders (a saved place we have no coordinates for). */
   locationUnknown?: boolean;
 }

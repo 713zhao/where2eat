@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 /// Drives the installed NomSpin app in the simulator with real taps, against the real website and services.
@@ -109,6 +110,14 @@ final class T: XCTestCase {
     launch()
     check("same spot again: the list is there at once", stars.firstMatch.waitForExistence(timeout: 4) && text("List saved", 3))
     check("favorites are still there after closing the app", find(buttons, "Favorites (4)").waitForExistence(timeout: 20))
+    // Bishan, 8 km away: the settings count for favorites too.
+    XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 1.3508, longitude: 103.8485))
+    launch(); sleep(4)
+    check("moved away: favorites there are left out, and it says so", tap("Favorites (4)", 20) && find(a.descendants(matching: .any), "left out by your settings").waitForExistence(timeout: 20)); shot("13-moved")
+    check("moved away: the added and shared places' rules hold", stars.count >= 1 && !find(buttons, first).exists)
+    XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 1.2834, longitude: 103.8607))
+    launch(); sleep(4)
+    check("back again: the favorites are on the wheel", tap("Favorites (4)", 20) && find(buttons, first).waitForExistence(timeout: 20))
     check("settings open", tap("Settings") && text("Spin Settings") && a.buttons["Save"].firstMatch.isHittable); shot("8-settings")
   }
   func testCChinese() {

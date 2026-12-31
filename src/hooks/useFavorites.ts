@@ -18,6 +18,10 @@ export interface Favorite {
   googlePlaceId?: string;
   stallCount?: number;
   isCustom?: boolean;
+  /** A hotel, mall and the like. */
+  isVenue?: boolean;
+  /** From a shared link, which doesn't say what kind of place it is. */
+  typeUnknown?: boolean;
   savedAt: number;
 }
 
@@ -72,6 +76,8 @@ function fromRestaurant(r: Restaurant): Favorite {
     lon: r.lon,
     googlePlaceId: r.googlePlaceId,
     stallCount: r.stallCount,
+    isVenue: r.isVenue,
+    typeUnknown: r.typeUnknown,
     savedAt: Date.now(),
   };
 }

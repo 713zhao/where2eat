@@ -26,13 +26,13 @@ npm run smoke -- web ios     # only some parts; does not count for a release
 ```
 
 - `api` the two server functions with a pretend Google: errors, limits, and that the paid field list has not grown
-- `web` every feature clicked through in Chrome with pretend map services: wheel, number of places, winner window, saved lists (200 m, 30 days, refresh), settings that filter without searching again (closed now, hotels and malls, recent winners), group veto, sharing the favorites list by QR code or link, favorites, adding a place, sharing and its QR code, Chinese, and Google, OpenStreetMap or location not working
+- `web` every feature clicked through in Chrome with pretend map services: wheel, number of places, winner window, saved lists (200 m, 30 days, refresh), settings that filter without searching again (closed now, hotels and malls, recent winners), group veto, sharing the favorites list by QR code or link, favorites (the settings and the place you are count for them too), adding a place, sharing and its QR code, Chinese, and Google, OpenStreetMap or location not working
 - `live` the real website: same version as this commit, Google search with real opening hours, closed places and hotels left out, a shared list link, OpenStreetMap backup, map
-- `ios` fresh install in the simulator with real taps: location refused and allowed, map, favorites, adding, share sheet, restart, Chinese
+- `ios` fresh install in the simulator with real taps: location refused and allowed, map, favorites, adding, share sheet, restart, moving to another place, Chinese
 
 If the website is behind this commit, only `live: website is this version` fails: do step 3, then run the full test again. A WARN that Google search is not working means the Google Cloud trial ended or a limit was reached: the app still works on OpenStreetMap, but tell the owner.
 
-A new place in a busy city takes 6 Google searches, so a full run makes about 20 to 30 (1,000 a month are free). Look at `.release/shots/` even when all passes: layout problems do not fail a check. In the simulator emoji and Chinese show as "?" boxes; that is a simulator fault.
+A new place in a busy city takes 6 Google searches, so a full run makes about 25 to 35 (1,000 a month are free). Look at `.release/shots/` even when all passes: layout problems do not fail a check. In the simulator emoji and Chinese show as "?" boxes; that is a simulator fault.
 
 New feature or fixed bug since the last release? Add a check for it in `scripts/release/` first.
 
