@@ -311,6 +311,16 @@ for (const width of [320, 390]) await step(`page never slides sideways, also whi
 }
 
 if (group === 5) {
+// Apple Maps, the iPhone app's backup for Google (the app itself is tested by ios.sh)
+const { fromApplePlaces } = await import('../../src/utils/appleTypes.ts')
+await step('places from Apple Maps get the right type, once, and only within reach', async () => {
+  const at = (name, foundAs, category, m = 100) => ({ name, foundAs, category, lat: 1.2834 + m / 111195, lon: 103.8607 })
+  const got = fromApplePlaces([at('Burger Hut', 'restaurant', 'restaurant'), at('Burger Hut', 'fast_food', 'restaurant'), at('Maxwell Food Centre', 'food_court', 'restaurant', 200), at('Maxwell Food Centre', 'restaurant', 'restaurant', 200), at('Lau Pa Sat', 'food_court', undefined, 300),
+    at('Beans', 'cafe', 'cafe', 400), at('Beans', 'fast_food', 'cafe', 400), at('Roof Bar', 'pub', 'pub', 500), at('Rice House', 'food_court', 'restaurant', 600), at('City Park', 'food_court', undefined, 700), at('Team Dining Room', 'cafe', 'cafe'), at('Far Away', 'restaurant', 'restaurant', 3500)], { lat: 1.2834, lon: 103.8607 }, 3000)
+  const line = got.map((r) => `${r.name}=${r.amenity}`).join()
+  if (line !== 'Burger Hut=fast_food,Maxwell Food Centre=food_court,Lau Pa Sat=food_court,Beans=cafe,Roof Bar=pub,Rice House=restaurant') throw new Error(line)
+  return got.every((r) => /^[\w:-]{3,300}$/.test(r.id)) && new Set(got.map((r) => r.id)).size === 6 // ids that also fit in a shared list
+})
 // Leave out: closed now, hotels and malls, recent winners
 const { hoursFromGoogle, isOpenAt } = await import('../../src/utils/hours.ts')
 await step('opening hours: late nights, over the weekend, lunch breaks, always, never, unknown', async () => {

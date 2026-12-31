@@ -120,6 +120,24 @@ final class T: XCTestCase {
     check("back again: the favorites are on the wheel", tap("Favorites (4)", 20) && find(buttons, first).waitForExistence(timeout: 20))
     check("settings open", tap("Settings") && text("Spin Settings") && a.buttons["Save"].firstMatch.isHittable); shot("8-settings")
   }
+  // Run on its own by ios.sh, on a copy of the app that can't reach Google: everything has to come from Apple Maps.
+  func testDGoogleDown() {
+    launch()
+    check("Google down: says the places come from Apple Maps", text("come from Apple Maps", 40)); shot("14-apple")
+    check("Google down: the wheel has places", stars.count > 9)
+    check("Google down: no demo places", !find(a.staticTexts, "demo").exists)
+    check("Google down: all wheel sizes work, so there are plenty of places", { for _ in 0..<14 { if !tap("More places", 3) { return false } }; return stars.count == 30 }())
+    check("Google down: spin works", spin()); sleep(1); shot("15-apple-winner")
+    check("Google down: the winner opens in Apple Maps", find(a.links, "Open in Apple Maps").exists)
+    check("Google down: winner window closes", { let b = a.buttons["Close"].firstMatch; b.tap(); return b.waitForNonExistence(timeout: 5) }())
+    let pin = a.buttons.matching(NSPredicate(format: "label MATCHES '[0-9]+\\\\. .+'"))
+    check("Google down: Apple map shows with numbered pins", pin.firstMatch.waitForExistence(timeout: 20) && pin.count == 30)
+    check("Google down: zooming in works", tap("Zoom in")); a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).press(forDuration: 0.05, thenDragTo: a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08))); sleep(2); shot("16-apple-map")
+    let inside = pin.allElementsBoundByIndex.max { $0.frame.width < $1.frame.width } // the winner: biggest, on top and in the middle
+    check("Google down: a pin shows the place", { guard let inside else { return false }; inside.tap(); return find(a.links, "Open in Apple Maps").waitForExistence(timeout: 5) }()); shot("17-apple-pin")
+    a.terminate(); launch()
+    check("Google down: it isn't kept, so Google is tried again next time", text("come from Apple Maps", 40) && !find(a.staticTexts, "List saved").exists)
+  }
   func testCChinese() {
     launch("zh-Hans")
     check("an iPhone in Chinese gets the Chinese app", find(a.buttons, "开转").waitForExistence(timeout: 20))

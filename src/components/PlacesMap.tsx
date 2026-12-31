@@ -6,6 +6,7 @@ import type { Language, LatLon, Restaurant } from '../types';
 import { sliceColor } from '../utils/colors';
 import { distanceLabel } from '../utils/favorites';
 import { googleMapsUrl } from '../utils/mapsLink';
+import { AppleMap } from './AppleMap';
 import './PlacesMap.css';
 
 interface PlacesMapProps {
@@ -29,7 +30,8 @@ function escapeHtml(s: string): string {
 /**
  * Interactive Google Map showing your location plus every place on the wheel,
  * with numbered pins colored to match the wheel slices. The winner's pin is
- * enlarged and the map pans to it. Renders nothing when no Maps key is set.
+ * enlarged and the map pans to it. Without Google the app shows an Apple map; the website
+ * shows why, or nothing when no Maps key is set.
  */
 export function PlacesMap({ center, items, winnerId, isLiveLocation, language }: PlacesMapProps) {
   const t = useT();
@@ -160,8 +162,10 @@ export function PlacesMap({ center, items, winnerId, isLiveLocation, language }:
     }
   }, [libs, items, winnerId, center.lat, center.lon, isLiveLocation, t, authFailed]);
 
-  // In the app a rejected key isn't something the user can fix, so leave the map out.
-  if (!isGoogleMapsConfigured || (isNativeApp && (authFailed || error))) return null;
+  if (isNativeApp && (!isGoogleMapsConfigured || authFailed || error)) {
+    return <AppleMap center={center} items={items} winnerId={winnerId} isLiveLocation={isLiveLocation} />;
+  }
+  if (!isGoogleMapsConfigured) return null;
 
   return (
     <section className="places-map-wrap" aria-label={t.mapLabel}>

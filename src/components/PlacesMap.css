@@ -56,3 +56,75 @@
   color: #ef4444;
   font-weight: 700;
 }
+
+.apple-map {
+  position: relative;
+}
+
+.apple-map img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.apple-map .map-you-dot,
+.apple-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.apple-pin {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid white;
+  border-radius: 50%;
+  color: white;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.apple-pin.is-winner {
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+  border-color: #111827;
+  font-size: 1rem;
+}
+
+.apple-zoom {
+  position: absolute;
+  z-index: 2;
+  top: 0.6rem;
+  right: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.apple-zoom button {
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 0.6rem;
+  background: white;
+  color: #1f2937;
+  font-size: 1.4rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.apple-zoom button:disabled {
+  color: #9ca3af;
+}
+
+.apple-info {
+  position: absolute;
+  z-index: 2;
+  top: 0.6rem;
+  left: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.6rem;
+  background: white;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}

@@ -1,4 +1,6 @@
 import { MAX_RADIUS_METERS, PLACE_TYPES, type Language, type LatLon, type PlaceType, type Restaurant } from '../types';
+import { fetchNearbyRestaurantsFromApple } from './appleMaps';
+import { isNativeApp } from './backend';
 import { fetchNearbyRestaurantsFromGoogle, GooglePlacesNotConfiguredError } from './googlePlaces';
 import { searchNearbyPlaces } from './nominatimSearch';
 import { fetchNearbyRestaurants } from './overpass';
@@ -7,7 +9,7 @@ import { fetchNearbyRestaurantsViaProxy } from './overpassProxy';
 export interface PlacesResult {
   restaurants: Restaurant[];
   /** Which service the results actually came from. */
-  source: 'google' | 'overpass' | 'overpass-proxy' | 'nominatim';
+  source: 'google' | 'apple' | 'overpass' | 'overpass-proxy' | 'nominatim';
   /** False when part of the search failed: fine to show, but not to keep for a month. */
   complete: boolean;
 }
@@ -24,7 +26,8 @@ const placeTypes = Object.keys(PLACE_TYPES) as PlaceType[];
  * so changing them never needs another search. `quick` saves paid searches by settling for fewer places.
  *
  * Tries Google Places first when a key is configured (best data: real ratings,
- * broadest coverage) - silently skipped, not an error, when it isn't. Then
+ * broadest coverage) - silently skipped, not an error, when it isn't. In the
+ * iPhone app, Apple Maps comes next (free, good coverage, no ratings). Then
  * Overpass directly (best OSM coverage, supports all place types in one
  * query). If that fails - including when a visitor's ISP/network blocks those
  * specific domains outright - retries through our own same-origin proxy
@@ -50,6 +53,17 @@ export async function fetchNearbyPlaces(
   } catch (googleError) {
     if (!(googleError instanceof GooglePlacesNotConfiguredError)) {
       tierErrors.push(describe('google', googleError));
+    }
+  }
+
+  if (isNativeApp) {
+    try {
+      const restaurants = await fetchNearbyRestaurantsFromApple(center);
+      // Not "complete", so it isn't kept: the next visit tries Google again.
+      if (restaurants.length > 0) return { restaurants, source: 'apple', complete: false };
+      tierErrors.push('apple: returned no results');
+    } catch (appleError) {
+      tierErrors.push(describe('apple', appleError));
     }
   }
 

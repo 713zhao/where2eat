@@ -8,6 +8,7 @@ export function Credits({ source }: { source: PlacesResult['source'] | null }) {
   return (
     <footer className="credits">
       {source === 'google' && <span translate="no">Google Maps</span>}
+      {source === 'apple' && <span translate="no">Apple Maps</span>}
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
         © OpenStreetMap contributors
       </a>

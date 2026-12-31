@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { placeName, useT } from '../i18n';
 import type { Restaurant, RouletteConfig } from '../types';
 import { distanceLabel } from '../utils/favorites';
-import { googleMapsUrl } from '../utils/mapsLink';
+import { appleMapsUrl, googleMapsUrl, isFromApple } from '../utils/mapsLink';
 import { ShareModal } from './ShareModal';
 import './ConfigModal.css';
 import './ResultCard.css';
@@ -41,8 +41,8 @@ export function ResultCard({ winner, config, isFavorite, onToggleFavorite, onRes
           {t.forGroup(config.groupSize, config.budgetPerPerson)}
         </p>
         <div className="result-actions">
-          <a className="btn-primary" href={googleMapsUrl(winner)} target="_blank" rel="noreferrer">
-            {t.openInGoogleMaps}
+          <a className="btn-primary" href={isFromApple(winner) ? appleMapsUrl(winner) : googleMapsUrl(winner)} target="_blank" rel="noreferrer">
+            {isFromApple(winner) ? t.openInAppleMaps : t.openInGoogleMaps}
           </a>
           {!winner.isMock && (
             <>

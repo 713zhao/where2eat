@@ -6,6 +6,7 @@
 
 const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim() ?? '';
 export const GOOGLE_MAPS_MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID?.trim() || 'DEMO_MAP_ID';
+const LOAD_TIMEOUT_MS = 15000;
 const CALLBACK_NAME = '__where2eatMapsReady';
 
 export const isGoogleMapsConfigured = API_KEY.length > 0;
@@ -31,6 +32,7 @@ export function loadGoogleMaps(language?: string): Promise<void> {
 
     const w = window as unknown as Record<string, unknown>;
     w[CALLBACK_NAME] = () => {
+      clearTimeout(timer);
       delete w[CALLBACK_NAME];
       resolve();
     };
@@ -45,11 +47,16 @@ export function loadGoogleMaps(language?: string): Promise<void> {
     const script = document.createElement('script');
     script.src = `https://maps.googleapis.com/maps/api/js?${params.toString()}`;
     script.async = true;
-    script.onerror = () => {
+    const fail = () => {
+      clearTimeout(timer);
       loadPromise = null;
+      w[CALLBACK_NAME] = () => {}; // in case it still arrives
       script.remove();
       reject(new Error('Failed to load Google Maps'));
     };
+    script.onerror = fail;
+    // Where Google is blocked, the request can hang instead of failing.
+    const timer = setTimeout(fail, LOAD_TIMEOUT_MS);
     document.head.appendChild(script);
   });
 

@@ -436,6 +436,9 @@ function App() {
         <p className="banner banner-warn">⚠️ {t.usingDemoLocation}</p>
       )}
       {fetchStatus === 'loading' && <p className="banner">🍽️ {t.findingPlaces}</p>}
+      {source === 'apple' && fetchStatus === 'success' && (
+        <p className="banner">ℹ️ {t.viaApple}</p>
+      )}
       {source === 'overpass-proxy' && fetchStatus === 'success' && (
         <p className="banner">ℹ️ {t.viaProxy}</p>
       )}
