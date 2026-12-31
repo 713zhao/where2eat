@@ -14,7 +14,9 @@ Run from the repo root. Never release on an old, partial or failed test, and nev
 | TestFlight build | 1, 2 (3 as well if `src/`, `public/` or `functions/` changed) |
 | Submit for review | 1 to 5 |
 
-**Ask the owner first, each time:** pushing to the live branch (it publishes the website), submitting for review, releasing, and changing prices or store text.
+**No need to ask (owner, 2026-12-31):** publishing the website and uploading to TestFlight, once the tests pass (before publishing, only `live: website is this version` may fail). Report it afterwards.
+
+**Ask the owner first, each time:** submitting for review, releasing, and changing prices or store text.
 
 ## 1. Smoke test
 
