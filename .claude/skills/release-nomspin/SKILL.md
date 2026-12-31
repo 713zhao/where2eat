@@ -27,7 +27,7 @@ npm run smoke -- web ios     # only some parts; does not count for a release
 
 - `api` the two server functions with a pretend Google: errors, limits, and that the paid field list has not grown
 - `web` every feature clicked through in Chrome with pretend map services: wheel, number of places, winner window, saved lists (200 m, 30 days, refresh), settings that filter without searching again (closed now, hotels and malls, recent winners), group veto, sharing the favorites list by QR code or link, favorites, adding a place, sharing and its QR code, Chinese, and Google, OpenStreetMap or location not working
-- `live` the real website: same version as this commit, Google search, OpenStreetMap backup, map
+- `live` the real website: same version as this commit, Google search with real opening hours, closed places and hotels left out, a shared list link, OpenStreetMap backup, map
 - `ios` fresh install in the simulator with real taps: location refused and allowed, map, favorites, adding, share sheet, restart, Chinese
 
 If the website is behind this commit, only `live: website is this version` fails: do step 3, then run the full test again. A WARN that Google search is not working means the Google Cloud trial ended or a limit was reached: the app still works on OpenStreetMap, but tell the owner.
@@ -58,6 +58,9 @@ Give this list with the TestFlight build number and wait for the answers:
 3. Share the picture to WhatsApp and to WeChat; scan its QR code with another phone.
 4. Share as text to WhatsApp; both links open.
 5. Add a place, close the app fully, open it again: still in Favorites.
+6. Favorites, "Share this list": a colleague scans the QR code, sees the list, and on an iPhone with this build "Open in the NomSpin app" works.
+7. Settings, leave out places closed now: are the places left really open?
+8. Group veto with the phone passed around, then spin.
 
 ## 5. Submit for review
 
