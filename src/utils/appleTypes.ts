@@ -14,8 +14,8 @@ export interface ApplePlace {
 }
 
 const FOOD_COURT = /food ?(court|cent(re|er)|village|junction|republic|hall)|hawker|kopitiam|koufu|pa ?sat|美食|食阁|小贩|熟食/i;
-// Apple also lists places that only staff can go to.
-const STAFF_ONLY = /\b(team|staff|crew|employee) (dining|canteen|cafeteria|restaurant)|service pantry/i;
+// Apple also lists places that only staff or hotel guests can use.
+const STAFF_ONLY = /\b(team|staff|crew|employee) (dining|canteen|cafeteria|restaurant)|service pantry|in[- ]room dining/i;
 
 function idFor(p: ApplePlace): string {
   let h = 0;

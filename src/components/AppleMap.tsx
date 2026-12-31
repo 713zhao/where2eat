@@ -29,16 +29,24 @@ export function AppleMap({ center, items, winnerId, isLiveLocation }: AppleMapPr
   const middle = winner ?? center;
 
   useEffect(() => {
+    let timer = 0;
     let cancelled = false;
     const pins = items.map((item, i) => ({ item, number: i + 1 })).filter(({ item }) => !item.isCustom && !item.locationUnknown);
     const width = Math.round(boxRef.current?.clientWidth ?? 360);
-    appleMapPicture([middle, center, ...pins.map((p) => p.item)], width, HEIGHT, zoom)
-      .then((p) => {
-        if (!cancelled) setPicture({ ...p, pins });
-      })
-      .catch(() => {}); // no internet: the last picture, or the empty box, stays
+    const draw = (triesLeft: number) =>
+      appleMapPicture([middle, center, ...pins.map((p) => p.item)], width, HEIGHT, zoom)
+        .then((p) => {
+          if (!cancelled) setPicture({ ...p, pins });
+        })
+        .catch((err) => {
+          console.warn(err);
+          // Without internet the last picture, or the empty box, stays.
+          if (!cancelled && triesLeft > 0) timer = window.setTimeout(draw, 2000, triesLeft - 1);
+        });
+    timer = window.setTimeout(draw, 250, 3); // several quick changes make one picture
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, center.lat, center.lon, middle.lat, middle.lon, zoom]);

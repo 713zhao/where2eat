@@ -132,7 +132,11 @@ final class T: XCTestCase {
     check("Google down: winner window closes", { let b = a.buttons["Close"].firstMatch; b.tap(); return b.waitForNonExistence(timeout: 5) }())
     let pin = a.buttons.matching(NSPredicate(format: "label MATCHES '[0-9]+\\\\. .+'"))
     check("Google down: Apple map shows with numbered pins", pin.firstMatch.waitForExistence(timeout: 20) && pin.count == 30)
-    check("Google down: zooming in works", tap("Zoom in")); a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).press(forDuration: 0.05, thenDragTo: a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08))); sleep(2); shot("16-apple-map")
+    a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).press(forDuration: 0.05, thenDragTo: a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08))); sleep(1)
+    // Zoomed in, the winner is in the middle and the other pins are further apart.
+    let spread = { () -> CGFloat in let x = pin.allElementsBoundByIndex.map { $0.frame.midX }; return (x.max() ?? 0) - (x.min() ?? 0) }
+    let before = spread()
+    check("Google down: zooming in works", { guard tap("Zoom in") else { return false }; for _ in 0..<10 { sleep(1); if spread() > before * 1.5 { return true } }; print("spread \(before) -> \(spread())"); return false }()); shot("16-apple-map")
     let inside = pin.allElementsBoundByIndex.max { $0.frame.width < $1.frame.width } // the winner: biggest, on top and in the middle
     check("Google down: a pin shows the place", { guard let inside else { return false }; inside.tap(); return find(a.links, "Open in Apple Maps").waitForExistence(timeout: 5) }()); shot("17-apple-pin")
     a.terminate(); launch()
