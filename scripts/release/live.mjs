@@ -38,7 +38,7 @@ await Promise.all([
 ])
 
 const p = await chrome()
-await p.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `navigator.geolocation.getCurrentPosition=(f)=>setTimeout(()=>f({coords:{latitude:${at.lat},longitude:${at.lon}}}),50)` })
+await p.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `if(location.protocol==='https:'&&!localStorage.getItem('where2eat.config.v1'))localStorage.setItem('where2eat.config.v1','{"language":"en"}');navigator.geolocation.getCurrentPosition=(f)=>setTimeout(()=>f({coords:{latitude:${at.lat},longitude:${at.lon}}}),50)` })
 await p.go(SITE)
 await step('live site lists real places and spins', async () => { await p.poll(`document.querySelectorAll('.legend-item').length>3`, 45000); await p.see('.legend-star'); await p.click('.spin-button'); await p.see('.result-card', undefined, 15000) })
 await step('map is drawn with pins', async () => {
